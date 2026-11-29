@@ -1,4 +1,4 @@
-import { Banknote, Plus, Upload } from 'lucide-react'
+import { Banknote, Plus, Search, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useData } from '@/data/store'
@@ -6,7 +6,7 @@ import { balances } from '@/domain/derive'
 import { drcr } from '@/domain/format'
 import { OPENING_CURRENCY, PARTY_TYPES, PARTY_TYPE_LABEL, type Party, type PartyType } from '@/domain/types'
 import { cn } from '@/lib/utils'
-import { Badge, Button, Card, Empty } from '@/components/ui'
+import { Badge, Button, Card, Empty, Input } from '@/components/ui'
 import { ImportPartiesDialog } from '@/components/party/ImportPartiesDialog'
 import { PartyDialog } from '@/components/party/PartyDialog'
 import { ReceiptDialog } from '@/components/receipt/ReceiptDialog'
@@ -28,7 +28,12 @@ export default function Parties() {
   const [importOpen, setImportOpen] = useState(false)
   const [receiptOpen, setReceiptOpen] = useState(false)
   const bal = useMemo(() => balances(data), [data])
-  const list = data.parties.filter((p) => p.type === tab).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+  const [q, setQ] = useState('')
+  const all = data.parties.filter((p) => p.type === tab).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+  // search (Saudi customers only): by name, or by phone digits in any format
+  const needle = tab === 'saudi_customer' ? q.trim().toLowerCase() : ''
+  const digits = needle.replace(/\D/g, '')
+  const list = needle ? all.filter((p) => p.name.toLowerCase().includes(needle) || (digits.length >= 3 && (p.phone ?? '').replace(/\D/g, '').includes(digits))) : all
   const cur = OPENING_CURRENCY[tab]
   const region = (id?: string) => data.regions.find((r) => r.id === id)?.name ?? '—'
 
@@ -45,12 +50,19 @@ export default function Parties() {
       <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
         <div className="flex w-max gap-1 rounded-xl bg-surface-2 p-1">
           {PARTY_TYPES.map((t) => (
-            <button key={t} onClick={() => setParams({ tab: t })} className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-muted', t === tab && 'bg-surface text-fg shadow-sm')}>
+            <button key={t} onClick={() => { setParams({ tab: t }); setQ('') }} className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-muted', t === tab && 'bg-surface text-fg shadow-sm')}>
               {TAB_LABEL[t]} <span className="text-muted">{data.parties.filter((p) => p.type === t).length}</span>
             </button>
           ))}
         </div>
       </div>
+      {tab === 'saudi_customer' && all.length > 0 && (
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+          <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers by name or phone" aria-label="Search customers" type="search" />
+          {needle && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted">{list.length} of {all.length}</span>}
+        </div>
+      )}
       <Card className="p-0 md:p-0">
         {list.length ? (
           <ul className="divide-y divide-border">
@@ -72,7 +84,7 @@ export default function Parties() {
             })}
           </ul>
         ) : (
-          <Empty>No {TAB_LABEL[tab].toLowerCase()} yet. Add the first one or import from PDF / CSV.</Empty>
+          <Empty>{needle ? <>No customer matches "{q.trim()}".</> : <>No {TAB_LABEL[tab].toLowerCase()} yet. Add the first one or import from PDF / CSV.</>}</Empty>
         )}
       </Card>
       <PartyDialog open={!!dialog} type={tab} party={dialog?.party} onClose={() => setDialog(null)} />
