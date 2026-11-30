@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useData } from '@/data/store'
 import { partyStatement } from '@/domain/derive'
-import { dmy, money, todayStr } from '@/domain/format'
+import { dmy, todayStr } from '@/domain/format'
 import { exportLedgersPdf, exportTablePdf, saveFile } from '@/lib/export'
 import { xlsxBlob, type XCell } from '@/lib/xlsx'
 import { cn } from '@/lib/utils'
@@ -88,6 +88,10 @@ export default function Statements() {
   const ledgersPdf = () => need() && exportLedgersPdf(chosen.map((r) => ({ title: `${r.p.name}  ·  SAR Ledger  ·  ${period}`, s: r.s })), chosen.length === 1 ? `${chosen[0].p.name.replace(/[^\w]+/g, '_')}_statement_${stamp}` : `customer_statements_${stamp}`).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
 
   const t = total(list)
+  // the cards add up customers' balances: who owes us (Dr) and whom we owe (Cr)
+  const drList = list.filter((r) => r.balance > 0.0005), crList = list.filter((r) => r.balance < -0.0005)
+  const totalDr = drList.reduce((a, r) => a + r.balance, 0), totalCr = -crList.reduce((a, r) => a + r.balance, 0)
+  const many = (n: number) => `${n} customer${n === 1 ? '' : 's'}`
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted">Tick the customers you want, then download a balance summary or their full ledgers to send them. Leave the dates empty for balances as on today.</p>
@@ -119,9 +123,9 @@ export default function Statements() {
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <Stat label="Customers" value={String(list.length)} sub={`${t.deals} deals`} />
-        <Stat label="Debit" value={money(t.debit, 'SAR')} />
-        <Stat label="Credit" value={money(t.credit, 'SAR')} />
-        <Stat label="Balance" value={<span className={t.balance > 0.0005 ? 'text-pos' : t.balance < -0.0005 ? 'text-neg' : ''}>SAR {drCr(t.balance)}</span>} sub="Dr = owes us · Cr = we owe" />
+        <Stat label="Total Dr" value={<span className={totalDr > 0.0005 ? 'text-pos' : ''}>SAR {c3(totalDr)}</span>} sub={`${many(drList.length)} owe us`} />
+        <Stat label="Total Cr" value={<span className={totalCr > 0.0005 ? 'text-neg' : ''}>SAR {c3(totalCr)}</span>} sub={`we owe ${many(crList.length)}`} />
+        <Stat label="Net balance" value={<span className={t.balance > 0.0005 ? 'text-pos' : t.balance < -0.0005 ? 'text-neg' : ''}>SAR {drCr(t.balance)}</span>} sub="Total Dr − Total Cr" />
       </div>
 
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-sm">
