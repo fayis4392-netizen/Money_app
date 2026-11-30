@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { Toaster } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
+import { AppToaster } from '@/components/ui'
 import NotFound from '@/pages/NotFound'
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const SettingsPage = lazy(() => import('@/pages/Settings'))
@@ -52,7 +52,7 @@ export default function App() {
       </Suspense>
       </DealDialogProvider>
       </AuthGate>
-      <Toaster position="top-center" richColors closeButton />
+      <AppToaster />
     </BrowserRouter>
     </ErrorBoundary>
   )

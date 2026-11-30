@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { X } from 'lucide-react'
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import { Toaster } from 'sonner'
 import { cn } from '@/lib/utils'
 
 /* shadcn-style primitives, kept in one file while the app is small */
@@ -76,15 +77,50 @@ export function Stat({ label, value, sub }: { label: ReactNode; value: ReactNode
   )
 }
 
+/*
+ * Messages (toasts) must show above an open dialog. A modal <dialog> sits in the browser's top layer,
+ * above everything else, so the messages live in a popover that is raised to the top whenever a dialog opens.
+ */
+const raisers = new Set<() => void>()
+
+/** The app's messages. Mounted once, in App. */
+export function AppToaster() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof el.showPopover !== 'function') return // older browsers: messages show as before
+    const raise = () => {
+      try {
+        if (el.matches(':popover-open')) el.hidePopover()
+        el.showPopover()
+      } catch {
+        /* fine: shown in the page as before */
+      }
+    }
+    raise()
+    raisers.add(raise)
+    return () => { raisers.delete(raise) }
+  }, [])
+  return (
+    <div ref={ref} popover="manual" style={{ background: 'transparent', border: 0, padding: 0, margin: 0, inset: 'auto', width: 0, height: 0, overflow: 'visible' }}>
+      <Toaster position="top-center" richColors closeButton />
+    </div>
+  )
+}
+
 /** Modal built on <dialog>: centered on desktop, a bottom sheet on phones. */
 export function Dialog({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (open && !d.open) d.showModal()
+    if (open && !d.open) {
+      d.showModal()
+      raisers.forEach((r) => r()) // keep messages above this dialog
+    }
     if (!open && d.open) d.close()
   }, [open])
+
   return (
     <dialog
       ref={ref}
