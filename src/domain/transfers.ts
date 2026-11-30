@@ -1,7 +1,14 @@
 import { round2, round6 } from './pricing'
-import type { Deal, Transfer } from './types'
+import type { Deal, Party, Transfer } from './types'
 
 export const live = (t: Transfer[]) => t.filter((x) => !x.voided)
+
+/** Payouts made straight from a Dubai collector (not through the Dubai agent). */
+export const isDirect = (t: Pick<Transfer, 'kind' | 'fromId'>, parties: Pick<Party, 'id' | 'type'>[]) =>
+  t.kind === 'payout' && parties.find((p) => p.id === t.fromId)?.type === 'dubai_collector'
+
+/** Transfers without the direct payouts: for the Dubai agent's own average rate. */
+export const viaAgent = (t: Transfer[], parties: Pick<Party, 'id' | 'type'>[]) => t.filter((x) => !isDirect(x, parties))
 
 /** AED a ₹ payment costs at the Dubai agent's AED-per-₹1,000 rate. */
 export const aedFor = (inr: number, quote: number) => Math.round((inr / 1000) * quote * 1000) / 1000

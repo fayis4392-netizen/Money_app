@@ -5,7 +5,7 @@ import { VoidDialog } from '@/components/VoidDialog'
 import { useData } from '@/data/store'
 import { balances } from '@/domain/derive'
 import { dmy, drcr, fdt, money, rate } from '@/domain/format'
-import { achievedRates } from '@/domain/transfers'
+import { achievedRates, isDirect, viaAgent } from '@/domain/transfers'
 import { TRANSFER_HELP, TRANSFER_LABEL, type Currency, type Transfer, type TransferKind } from '@/domain/types'
 import { cn } from '@/lib/utils'
 import { Badge, Button, Card, CardHeader, Empty, Select } from '@/components/ui'
@@ -23,6 +23,7 @@ export default function Transfers() {
   const [kind, setKind] = useState<TransferKind | ''>('')
   const bal = useMemo(() => balances(data), [data])
   const ach = achievedRates(data.transfers)
+  const agentQuote = achievedRates(viaAgent(data.transfers, data.parties)).quote
   const name = (id?: string) => data.parties.find((p) => p.id === id)?.name ?? '—'
   const plink = (id?: string) => (id ? <Link className="text-accent" to={'/parties/' + id}>{name(id)}</Link> : '—')
   const holders = data.parties.filter((p) => p.active && ['saudi_collector', 'dubai_collector', 'dubai_agent'].includes(p.type))
@@ -33,7 +34,7 @@ export default function Transfers() {
       case 'send': return <>{plink(t.fromId)} → {plink(t.toId)} · <b>{money(t.sar, 'SAR')}</b></>
       case 'exchange': return <>{plink(t.fromId)} · <b>{money(t.sar, 'SAR')}</b> → <b>{money(t.aed, 'AED')}</b> @ {rate(t.rate)} SAR per AED</>
       case 'settle': return <>{plink(t.fromId)} → {plink(t.toId)} · <b>{money(t.aed, 'AED')}</b></>
-      case 'payout': return <>{plink(t.fromId)} → {plink(t.toId)} · <b>{money(t.inr, 'INR')}</b> @ {rate(t.rate)} per ₹1,000 = <b>{money(t.aed, 'AED')}</b>{t.marketRate ? <span className="text-muted"> · market {rate(t.marketRate)}</span> : null}</>
+      case 'payout': return <>{plink(t.fromId)} → {plink(t.toId)}{isDirect(t, data.parties) && <span className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-semibold text-warn">direct</span>} · <b>{money(t.inr, 'INR')}</b> @ {rate(t.rate)} per ₹1,000 = <b>{money(t.aed, 'AED')}</b>{t.marketRate ? <span className="text-muted"> · market {rate(t.marketRate)}</span> : null}</>
     }
   }
 
@@ -72,7 +73,7 @@ export default function Transfers() {
         ) : (
           <Empty>Add your collectors and Dubai agent under Parties first.</Empty>
         )}
-        {ach.inrPerSar && <p className="mt-3 text-xs text-muted">Achieved so far: {rate(ach.sarPerAed)} SAR per AED · Dubai agent {rate(ach.quote)} AED per ₹1,000 · <b className="text-fg">₹{rate(Math.round(ach.inrPerSar * 1e4) / 1e4)} per SAR</b></p>}
+        {ach.inrPerSar && <p className="mt-3 text-xs text-muted">Achieved so far: {rate(ach.sarPerAed)} SAR per AED · Dubai agent {rate(agentQuote ?? ach.quote)} AED per ₹1,000 · <b className="text-fg">₹{rate(Math.round(ach.inrPerSar * 1e4) / 1e4)} per SAR</b></p>}
       </Card>
 
       <Card className="p-0 md:p-0">
@@ -89,7 +90,7 @@ export default function Transfers() {
               <li key={t.id} className={cn('grid gap-1 px-4 py-3 text-sm tabular-nums md:grid-cols-[150px_1fr_auto] md:items-center md:gap-3 md:px-5', t.voided && 'text-muted')}>
                 <div className="flex items-center gap-2 md:block">
                   <span className="text-xs text-muted">{dmy(t.date)} · {t.no}</span>
-                  <Badge className="md:mt-1">{TRANSFER_LABEL[t.kind]}</Badge>
+                  <Badge className="md:mt-1">{isDirect(t, data.parties) ? 'Dubai collector pays distributor' : TRANSFER_LABEL[t.kind]}</Badge>
                 </div>
                 <div className={cn(t.voided && 'line-through')}>
                   {describe(t)}

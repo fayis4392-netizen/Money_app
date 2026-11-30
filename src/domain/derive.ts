@@ -1,7 +1,7 @@
 import type { AppData } from '@/data/store'
 import { buildStatement, type LedgerLine } from './ledger'
 import { round2, round3 } from './pricing'
-import { achievedRates } from './transfers'
+import { achievedRates, isDirect, viaAgent } from './transfers'
 
 import { OPENING_CURRENCY, type Currency, type Deal } from './types'
 
@@ -75,7 +75,8 @@ export function deriveLines(d: AppData): PartyLine[] {
 
   // for the ₹ / SAR shown beside the Dubai agent's AED lines
   const ach = achievedRates(d.transfers)
-  const agentQuote = ach.quote ?? st.dubaiQuote
+  // the agent's own rate, without payouts the Dubai collector made directly
+  const agentQuote = achievedRates(viaAgent(d.transfers, d.parties)).quote ?? st.dubaiQuote
   const aedPerSar = ach.aedPerSar ?? 1 / st.sarPerAed
   for (const t of d.transfers) {
     const ref = { kind: 'transfer' as const, id: t.id, no: t.no }
@@ -98,8 +99,9 @@ export function deriveLines(d: AppData): PartyLine[] {
         x({ partyId: t.toId!, currency: 'AED', particulars: 'Received from ' + name(t.fromId), amount: sign * t.aed!, inr: rev ? undefined : round2((t.aed! * 1000) / agentQuote), inrEstimated: true, sarEq: rev ? undefined : round3(t.aed! / aedPerSar) })
       }
       if (t.kind === 'payout') {
-        x({ partyId: t.fromId, currency: 'AED', particulars: `Paid ${name(t.toId)} @ ${t.rate} per ₹1,000`, amount: -sign * t.aed!, inr: rev ? undefined : t.inr, sarEq: rev ? undefined : round3(t.aed! / aedPerSar) })
-        x({ partyId: t.toId!, currency: 'INR', particulars: 'Received from ' + name(t.fromId), amount: sign * t.inr! })
+        const direct = isDirect(t, d.parties)
+        x({ partyId: t.fromId, currency: 'AED', particulars: `Paid ${name(t.toId)}${direct ? ' directly' : ''} @ ${t.rate} per ₹1,000`, amount: -sign * t.aed!, inr: rev ? undefined : t.inr, sarEq: rev ? undefined : round3(t.aed! / aedPerSar) })
+        x({ partyId: t.toId!, currency: 'INR', particulars: `Received from ${name(t.fromId)}${direct ? ' (direct)' : ''}`, amount: sign * t.inr! })
       }
     }
     lines(1, at)

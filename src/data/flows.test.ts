@@ -4,7 +4,7 @@ import { clearAll, loadSample } from './sample'
 import { getState } from './store'
 import { booksCheck } from '@/domain/books'
 import { balances, partyStatement } from '@/domain/derive'
-import { achievedRates, actualProfit } from '@/domain/transfers'
+import { achievedRates, actualProfit, viaAgent } from '@/domain/transfers'
 import { expenseTotals } from '@/domain/expenses'
 import { DISTRIBUTOR_CHARGE } from '@/domain/types'
 
@@ -152,6 +152,37 @@ describe('sample books', () => {
     expect(r.inrPerSar).toBeGreaterThan(26.5)
     const p = actualProfit(getState().deals.filter((d) => d.status !== 'cancelled'), r.inrPerSar, 50)!
     expect(p.sar).toBeGreaterThan(0)
+  })
+
+  it('the Dubai collector can pay a distributor directly, only out of AED he holds', () => {
+    const P = (t: string) => getState().parties.filter((p) => p.type === t)
+    const dc = P('dubai_collector')[0].id, dist = P('distributor')[0].id, agent = P('dubai_agent')[0].id
+    const q = getState().settings.dubaiQuote
+    const agentQuote = achievedRates(viaAgent(getState().transfers, getState().parties)).quote
+    const sarBefore = balances(getState())[dc].SAR, aedStart = balances(getState())[dc].AED
+    // he exchanges SAR first, then pays ₹ straight to the distributor
+    const ex = addTransfer({ kind: 'exchange', date: '2026-11-20', fromId: dc, amount: sarBefore, rate: 1.02 })
+    const aed = balances(getState())[dc].AED
+    const inrBefore = balances(getState())[dist].INR, agentBefore = balances(getState())[agent].AED
+    const inr = Math.floor((aed * 1000) / q)
+    const t = addTransfer({ kind: 'payout', date: '2026-11-20', fromId: dc, toId: dist, amount: inr, rate: q })
+    expect(balances(getState())[dc].AED).toBeCloseTo(aed - t.aed!, 3)
+    expect(balances(getState())[dist].INR).toBeCloseTo(inrBefore + inr, 2)
+    // the agent's ledger and his own average rate are not touched
+    expect(balances(getState())[agent].AED).toBe(agentBefore)
+    expect(achievedRates(viaAgent(getState().transfers, getState().parties)).quote).toBe(agentQuote)
+    expect(partyStatement(getState(), dist, 'INR').rows.at(-1)!.particulars).toMatch(/\(direct\)/)
+    // the books still balance
+    expect(Math.abs(booksCheck(getState()).difference)).toBeLessThan(1)
+    // no credit: he can't pay more AED than he holds
+    expect(() => addTransfer({ kind: 'payout', date: '2026-11-20', fromId: dc, toId: dist, amount: 100_000, rate: q })).toThrow(/exchange SAR to AED first/)
+    // nor can an edit push him below zero
+    expect(() => editTransfer(t.id, { kind: 'payout', date: '2026-11-20', fromId: dc, toId: dist, amount: inr * 3, rate: q }, 'more')).toThrow(/doesn't hold/)
+    // voiding the exchange needs the payment rolled back with it
+    expect(() => voidTransfer(ex.id, 'test')).toThrow(/already passed on/)
+    voidTransfer(ex.id, 'test', true)
+    expect(getState().transfers.find((x) => x.id === t.id)!.voided).toBeTruthy()
+    expect(balances(getState())[dc].AED).toBeCloseTo(aedStart, 3)
   })
 
   it('money is never created or lost', () => {

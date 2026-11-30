@@ -452,14 +452,16 @@ type TransferFields = Omit<Transfer, 'id' | 'no' | 'edits' | 'createdAt' | 'void
 function transferFields(input: unknown): TransferFields {
   const v = check(transferSchema, input)
   const [fromType, toType] = KIND_PARTIES[v.kind]
-  if (party(v.fromId)?.type !== fromType) fail('Choose ' + FROM_LABEL[v.kind])
+  // a distributor can also be paid straight from a Dubai collector's AED
+  const fromOk = party(v.fromId)?.type === fromType || (v.kind === 'payout' && party(v.fromId)?.type === 'dubai_collector')
+  if (!fromOk) fail('Choose ' + FROM_LABEL[v.kind])
   if (toType && party(v.toId)?.type !== toType) fail('Choose ' + TO_LABEL[v.kind])
   const rate = v.rate === '' || v.rate == null ? undefined : v.rate
-  if ((v.kind === 'exchange' || v.kind === 'payout') && !rate) fail(v.kind === 'exchange' ? 'Enter the SAR per AED rate' : "Enter the agent's rate (AED per ₹1,000)")
+  if ((v.kind === 'exchange' || v.kind === 'payout') && !rate) fail(v.kind === 'exchange' ? 'Enter the SAR per AED rate' : 'Enter the rate (AED per ₹1,000)')
   if (v.kind === 'exchange' && !sarPerAedOk(rate!)) fail(sarPerAedMsg(rate!))
   if (v.kind === 'payout') {
     const q = getState().settings.dubaiQuote
-    if (Math.abs(rate! - q) / q > 0.1) fail(`Agent rate ${rate} is far from today's Dubai quote ${q} (AED per ₹1,000): check for a typo`)
+    if (Math.abs(rate! - q) / q > 0.1) fail(`Rate ${rate} is far from today's Dubai quote ${q} (AED per ₹1,000): check for a typo`)
   }
   // a typed-over result may be rounded, not wildly different
   const calc = v.kind === 'exchange' ? v.amount / rate! : v.kind === 'payout' ? (v.amount / 1000) * rate! : 0
@@ -486,9 +488,10 @@ const outOf = (t: TransferFields) => (t.kind === 'send' || t.kind === 'exchange'
 export function addTransfer(input: unknown): Transfer {
   const f = transferFields(input)
   // collectors can only pass on cash they hold; the Dubai agent may pay a distributor before settling (credit)
-  if (f.kind !== 'payout') {
+  const direct = f.kind === 'payout' && party(f.fromId)?.type === 'dubai_collector'
+  if (f.kind !== 'payout' || direct) {
     const { cur, have } = holding(f)
-    if (outOf(f) > have + 0.0005) fail(`${pname(f.fromId)} holds only ${cur} ${f3(Math.max(0, have))}`)
+    if (outOf(f) > have + 0.0005) fail(`${pname(f.fromId)} holds only ${cur} ${f3(Math.max(0, have))}${direct ? ': exchange SAR to AED first' : ''}`)
   }
   const n = getState().counters.transfer + 1
   const t: Transfer = { id: uid(), no: 'T-' + String(n).padStart(4, '0'), ...f, edits: [], createdAt: now() }

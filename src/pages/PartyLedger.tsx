@@ -130,6 +130,7 @@ export default function PartyLedger() {
             <>
               <Button variant="primary" onClick={() => setTransfer({ kind: 'exchange', preset: { fromId: p.id } })}><ArrowLeftRight /> Exchange SAR → AED</Button>
               <Button variant="primary" onClick={() => setTransfer({ kind: 'settle', preset: { fromId: p.id } })}><Handshake /> Settle with agent</Button>
+              <Button onClick={() => setTransfer({ kind: 'payout', preset: { fromId: p.id } })}><HandCoins /> Pay to distributor</Button>
             </>
           )}
           {p.type === 'dubai_agent' && (

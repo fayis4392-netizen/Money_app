@@ -4,7 +4,7 @@ import { addTransfer, editTransfer } from '@/data/actions'
 import { useData } from '@/data/store'
 import { balances } from '@/domain/derive'
 import { f3, money, todayStr } from '@/domain/format'
-import { aedFor } from '@/domain/transfers'
+import { aedFor, isDirect } from '@/domain/transfers'
 import { TRANSFER_HELP, TRANSFER_LABEL, type Currency, type PartyType, type Transfer, type TransferKind } from '@/domain/types'
 import { attempt, cn } from '@/lib/utils'
 import { Button, Dialog, Field, Input, Select } from '@/components/ui'
@@ -18,11 +18,13 @@ const AMOUNT_CUR: Record<TransferKind, Currency> = { send: 'SAR', exchange: 'SAR
 
 /** One of the four transfer forms. `preset` fills in who it's from / to, e.g. when opened from a ledger. */
 export function TransferDialog({ open, kind, edit, preset, onClose }: { open: boolean; kind: TransferKind; edit?: Transfer; preset?: { fromId?: string; toId?: string }; onClose: () => void }) {
+  const parties = useData().parties
+  const direct = isDirect({ kind, fromId: edit?.fromId ?? preset?.fromId ?? '' }, parties)
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={(edit ? `Edit ${edit.no} · ` : '') + TRANSFER_LABEL[kind]}
+      title={(edit ? `Edit ${edit.no} · ` : '') + (direct ? 'Pay distributor directly' : TRANSFER_LABEL[kind])}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="transfer-form">{edit ? 'Save changes' : 'Save'}</Button></>}
     >
       {open && <TransferForm key={kind + (edit?.id ?? '') + (preset?.fromId ?? '') + (preset?.toId ?? '')} kind={kind} edit={edit} preset={preset} onDone={onClose} />}
@@ -34,7 +36,9 @@ function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit
   const data = useData()
   const bal = balances(data)
   const of = (t: PartyType) => data.parties.filter((p) => p.type === t && p.active)
-  const froms = of(FROM[kind][0])
+  // opened from a Dubai collector's ledger: he pays the distributor himself, out of AED he holds (no credit)
+  const direct = isDirect({ kind, fromId: edit?.fromId ?? preset?.fromId ?? '' }, data.parties)
+  const froms = of(direct ? 'dubai_collector' : FROM[kind][0])
   const tos = TO[kind] ? of(TO[kind]![0]) : []
   const held = (id: string) => bal[id]?.[OUT_CUR[kind]] ?? 0
   const firstFrom = edit?.fromId ?? preset?.fromId ?? froms.find((p) => held(p.id) > 0.0005)?.id ?? froms[0]?.id ?? ''
@@ -44,7 +48,12 @@ function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit
   const owed = (id: string) => Math.max(0, Math.round(-((bal[id]?.INR ?? 0) + fees(id)) * 100) / 100)
   const firstTo = edit?.toId ?? preset?.toId ?? (kind === 'payout' ? tos.find((p) => owed(p.id) > 0)?.id : undefined) ?? tos[0]?.id ?? ''
   const suggest = (from: string, to: string) => {
-    if (kind === 'payout') return owed(to) > 0 ? String(owed(to)) : ''
+    if (kind === 'payout') {
+      // a direct payment can't be on credit: suggest no more than his AED covers at today's quote
+      const can = direct ? Math.floor((Math.max(0, held(from)) * 1000) / data.settings.dubaiQuote) : Infinity
+      const v = Math.min(owed(to), can)
+      return v > 0 ? String(v) : ''
+    }
     const h = held(from)
     return h > 0.0005 ? String(Math.round(h * 1000) / 1000) : ''
   }
@@ -76,12 +85,12 @@ function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit
       onSubmit={(e) => {
         e.preventDefault()
         const input = { ...f, kind, result: resultAuto ? '' : f.result }
-        if (edit ? attempt(() => editTransfer(edit.id, input, f.reason), 'Entry updated · change logged') : attempt(() => addTransfer(input), TRANSFER_LABEL[kind] + ' recorded')) onDone()
+        if (edit ? attempt(() => editTransfer(edit.id, input, f.reason), 'Entry updated · change logged') : attempt(() => addTransfer(input), (direct ? 'Direct payment to distributor' : TRANSFER_LABEL[kind]) + ' recorded')) onDone()
       }}
     >
-      <p className="col-span-2 text-sm text-muted">{TRANSFER_HELP[kind]}</p>
+      <p className="col-span-2 text-sm text-muted">{direct ? 'The Dubai collector pays ₹ to a distributor himself, without the Dubai agent. It comes off the AED he holds, so exchange SAR to AED first.' : TRANSFER_HELP[kind]}</p>
       <Field label="Date"><Input type="date" value={f.date} onChange={set('date')} required /></Field>
-      <Field label={FROM[kind][1]}>
+      <Field label={direct ? 'Dubai collector' : FROM[kind][1]}>
         <Select value={f.fromId} onChange={(e) => setF({ ...f, fromId: e.target.value, amount: edit ? f.amount : suggest(e.target.value, f.toId) })} required>
           <option value="">Choose</option>
           {froms.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -105,15 +114,15 @@ function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit
       {kind === 'exchange' && <Field label="SAR per 1 AED"><Input type="number" step="any" min={0} inputMode="decimal" value={f.rate} onChange={set('rate')} required /></Field>}
       {kind === 'payout' && (
         <>
-          <Field label="Agent's rate (AED per ₹1,000)"><Input type="number" step="any" min={0} inputMode="decimal" value={f.rate} onChange={set('rate')} required /></Field>
-          <Field label="Market rate (optional)" hint="to see the agent's margin"><Input type="number" step="any" min={0} inputMode="decimal" value={f.marketRate} onChange={set('marketRate')} /></Field>
+          <Field label={direct ? 'Rate (AED per ₹1,000)' : "Agent's rate (AED per ₹1,000)"}><Input type="number" step="any" min={0} inputMode="decimal" value={f.rate} onChange={set('rate')} required /></Field>
+          <Field label="Market rate (optional)" hint={direct ? 'to compare' : "to see the agent's margin"}><Input type="number" step="any" min={0} inputMode="decimal" value={f.marketRate} onChange={set('marketRate')} /></Field>
         </>
       )}
       {(kind === 'exchange' || kind === 'payout') && (
         <Field
           className="col-span-2"
           label={<>{kind === 'exchange' ? 'AED received' : 'AED it costs (comes off his AED)'} <span className={cn('font-medium', !resultAuto && calc != null && Number(f.result) !== calc && 'text-warn')}>· {resultAuto ? 'from the rate' : calc != null && Number(f.result) !== calc ? `typed (rate gives ${resultCur} ${calc})` : 'typed'}</span></>}
-          hint={kind === 'exchange' ? 'Round it or change it to what was really received before saving.' : 'Change it if the agent charged a different AED amount.'}
+          hint={kind === 'exchange' ? 'Round it or change it to what was really received before saving.' : direct ? 'Change it if a different AED amount was paid.' : 'Change it if the agent charged a different AED amount.'}
         >
           <div className="flex gap-2">
             <Input type="number" step="any" min={0} inputMode="decimal" value={resultValue} onChange={(e) => { setResultAuto(false); setF({ ...f, result: e.target.value }) }} required />
@@ -121,7 +130,10 @@ function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit
           </div>
         </Field>
       )}
-      {kind === 'payout' && f.fromId && aedOut > Math.max(0, held(f.fromId)) + 0.0005 && (
+      {kind === 'payout' && direct && f.fromId && aedOut > Math.max(0, held(f.fromId)) + 0.0005 && (
+        <p className="col-span-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-neg">The Dubai collector holds only AED {f3(Math.max(0, held(f.fromId)))}, short by AED {f3(aedOut - Math.max(0, held(f.fromId)))}. Exchange SAR to AED first: a direct payment can't be on credit.</p>
+      )}
+      {kind === 'payout' && !direct && f.fromId && aedOut > Math.max(0, held(f.fromId)) + 0.0005 && (
         <p className="col-span-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-warn">This needs more AED than the agent holds for you. The difference (AED {f3(aedOut - Math.max(0, held(f.fromId)))}) will show as owed to him until you settle more AED.</p>
       )}
       <Field label="Note" className="col-span-2"><Input value={f.note} onChange={set('note')} placeholder="optional" /></Field>
