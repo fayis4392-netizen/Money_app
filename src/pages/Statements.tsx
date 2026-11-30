@@ -75,7 +75,7 @@ export default function Statements() {
 
   const need = () => (chosen.length ? true : (toast.error('Tick at least one customer'), false))
   const summaryPdf = () => need() && exportTablePdf(`Customer balances  ·  ${period}`, `${chosen.length} customer${chosen.length > 1 ? 's' : ''}  ·  Dr = due from you  ·  Cr = due to you`, HEAD, tableRows(chosen), chosen.length > 1 ? footRow(chosen) : undefined, `customer_balances_${stamp}`, [1],
-    (row, col, section) => (col !== 1 ? undefined : shade(section === 'foot' ? total(chosen).balance : chosen[row].balance))).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
+    (row, col, section) => (col !== 1 ? undefined : shade(section === 'foot' ? total(chosen).balance : chosen[row].balance)), { width: 130, zebra: true }).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
   const balCell = (b: number, bold = false): XCell => ({ v: Math.abs(b) < 0.0005 ? 0 : Math.round(Math.abs(b) * 1000) / 1000, s: b > 0.0005 ? (bold ? 'drBold' : 'dr') : b < -0.0005 ? (bold ? 'crBold' : 'cr') : bold ? 'zeroBold' : 'zero' })
   const summaryXlsx = () => need() && saveFile(`customer_balances_${stamp}.xlsx`, xlsxBlob('Customer balances', [
     [{ v: `Customer balances · ${period}`, s: 'title' }],

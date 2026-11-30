@@ -113,11 +113,16 @@ export async function exportLedgersPdf(items: { title: string; s: Statement; sty
 
 /** A titled summary table as an A4 PDF in the same style. `right` lists the columns to right-align. */
 type RGB = [number, number, number]
-export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = [], tint?: (row: number, col: number, section: 'body' | 'foot') => RGB | undefined) {
+export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = [], tint?: (row: number, col: number, section: 'body' | 'foot') => RGB | undefined, opts: { width?: number; zebra?: boolean } = {}) {
   const [{ jsPDF }, { autoTable }] = await loadPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: head.length > 7 ? 'landscape' : 'portrait' })
+  // a narrower table, centred, keeps each name close to its amount
+  const side = opts.width ? Math.max(10, (doc.internal.pageSize.getWidth() - opts.width) / 2) : 10
   autoTable(doc, {
     ...GRID,
+    margin: { ...GRID.margin, left: side, right: side },
+    // light grey on every other row, so the eye can follow a line across
+    ...(opts.zebra ? { alternateRowStyles: { fillColor: [236, 236, 236] as RGB } } : {}),
     startY: 12,
     head: [[{ content: title + (sub ? '\n' + sub : ''), colSpan: head.length, styles: { halign: 'center', fontStyle: 'bold', fontSize: 10, cellPadding: 3 } }], head],
     body,
