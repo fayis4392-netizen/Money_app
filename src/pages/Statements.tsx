@@ -5,19 +5,18 @@ import { toast } from 'sonner'
 import { useData } from '@/data/store'
 import { partyStatement } from '@/domain/derive'
 import { dmy, money, todayStr } from '@/domain/format'
-import { downloadCsv, exportLedgersPdf, exportTablePdf } from '@/lib/export'
+import { exportLedgersPdf, exportTablePdf, saveFile } from '@/lib/export'
+import { xlsxBlob, type XCell } from '@/lib/xlsx'
 import { cn } from '@/lib/utils'
 import { Button, Card, Empty, Field, Input, Select, Stat } from '@/components/ui'
 
 type Show = 'all' | 'receive' | 'pay' | 'clear'
 type SortKey = 'name' | 'name_desc' | 'balance' | 'balance_asc' | 'deals' | 'debit'
-const n3 = (n: number) => (Math.abs(n) < 0.0005 ? 0 : n).toFixed(3)
 const c3 = (n: number) => (Math.abs(n) < 0.0005 ? 0 : n).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 /** Which way the balance runs: we receive (കിട്ടാനുള്ളത്) or we pay (കൊടുക്കാനുള്ളത്). */
 const sideOf = (b: number): Exclude<Show, 'all'> => (b > 0.0005 ? 'receive' : b < -0.0005 ? 'pay' : 'clear')
 /** Standard statement wording: the balance carries Dr (the customer owes) or Cr (we owe the customer). */
 const drCr = (b: number) => (Math.abs(b) < 0.0005 ? '0.000' : `${c3(Math.abs(b))} ${b > 0 ? 'Dr' : 'Cr'}`)
-const drCr3 = (b: number) => (Math.abs(b) < 0.0005 ? '0.000' : `${n3(Math.abs(b))} ${b > 0 ? 'Dr' : 'Cr'}`)
 
 function SortIcon({ col, sort }: { col: SortKey | SortKey[]; sort: SortKey }) {
   const cols = Array.isArray(col) ? col : [col]
@@ -29,7 +28,7 @@ function SortIcon({ col, sort }: { col: SortKey | SortKey[]; sort: SortKey }) {
 /** Saudi customers' SAR accounts at a glance: pick some and download a summary or their full ledgers. */
 export default function Statements() {
   const data = useData()
-  const [f, setF] = useState({ from: '', to: '', q: '', show: 'all' as Show, sort: 'balance' as SortKey })
+  const [f, setF] = useState({ from: '', to: '', q: '', show: 'all' as Show, sort: 'name' as SortKey })
   const [picked, setPicked] = useState<Set<string>>(new Set())
 
   const rows = useMemo(() => {
@@ -67,13 +66,25 @@ export default function Statements() {
   const period = f.from || f.to ? `${dmy(f.from) || 'start'} to ${dmy(f.to) || dmy(todayStr())}` : `as on ${dmy(f.to || todayStr())}`
   const stamp = `${f.from || 'start'}_to_${f.to || todayStr()}`
   const total = (l: typeof rows) => l.reduce((t, r) => ({ debit: t.debit + r.debit, credit: t.credit + r.credit, balance: t.balance + r.balance, deals: t.deals + r.deals }), { debit: 0, credit: 0, balance: 0, deals: 0 })
-  const HEAD = ['#', 'CUSTOMER', 'DEALS', 'DEBIT (SAR)', 'CREDIT (SAR)', 'BALANCE (SAR)']
-  const tableRows = (l: typeof rows) => l.map((r, i) => [String(i + 1), r.p.name, String(r.deals), n3(r.debit), n3(r.credit), drCr3(r.balance)])
-  const footRow = (l: typeof rows) => { const t = total(l); return ['', 'Total', String(t.deals), n3(t.debit), n3(t.credit), drCr3(t.balance)] }
+  // the summary is just name and balance: Dr in green (owes us), Cr in red (we owe)
+  const HEAD = ['CUSTOMER', 'BALANCE (SAR)']
+  const tableRows = (l: typeof rows) => l.map((r) => [r.p.name, drCr(r.balance)])
+  const footRow = (l: typeof rows) => ['Total', drCr(total(l).balance)]
+  const GREEN: [number, number, number] = [21, 128, 61], RED: [number, number, number] = [200, 30, 30]
+  const shade = (b: number) => (b > 0.0005 ? GREEN : b < -0.0005 ? RED : undefined)
 
   const need = () => (chosen.length ? true : (toast.error('Tick at least one customer'), false))
-  const summaryPdf = () => need() && exportTablePdf(`Customer balances  ·  ${period}`, `${chosen.length} customer${chosen.length > 1 ? 's' : ''}  ·  Dr = due from you  ·  Cr = due to you`, HEAD, tableRows(chosen), chosen.length > 1 ? footRow(chosen) : undefined, `customer_balances_${stamp}`, [2, 3, 4, 5]).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
-  const summaryCsv = () => need() && downloadCsv(`customer_balances_${stamp}`, [[`Customer balances · ${period}`], HEAD, ...tableRows(chosen), footRow(chosen)])
+  const summaryPdf = () => need() && exportTablePdf(`Customer balances  ·  ${period}`, `${chosen.length} customer${chosen.length > 1 ? 's' : ''}  ·  Dr = due from you  ·  Cr = due to you`, HEAD, tableRows(chosen), chosen.length > 1 ? footRow(chosen) : undefined, `customer_balances_${stamp}`, [1],
+    (row, col, section) => (col !== 1 ? undefined : shade(section === 'foot' ? total(chosen).balance : chosen[row].balance))).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
+  const balCell = (b: number, bold = false): XCell => ({ v: Math.abs(b) < 0.0005 ? 0 : Math.round(Math.abs(b) * 1000) / 1000, s: b > 0.0005 ? (bold ? 'drBold' : 'dr') : b < -0.0005 ? (bold ? 'crBold' : 'cr') : bold ? 'zeroBold' : 'zero' })
+  const summaryXlsx = () => need() && saveFile(`customer_balances_${stamp}.xlsx`, xlsxBlob('Customer balances', [
+    [{ v: `Customer balances · ${period}`, s: 'title' }],
+    ['Dr = due from you · Cr = due to you'],
+    [],
+    [{ v: 'CUSTOMER', s: 'head' }, { v: 'BALANCE (SAR)', s: 'head' }],
+    ...chosen.map((r): XCell[] => [r.p.name, balCell(r.balance)]),
+    ...(chosen.length > 1 ? [[{ v: 'Total', s: 'bold' }, balCell(total(chosen).balance, true)] as XCell[]] : []),
+  ], [34, 20]))
   const ledgersPdf = () => need() && exportLedgersPdf(chosen.map((r) => ({ title: `${r.p.name}  ·  SAR Ledger  ·  ${period}`, s: r.s })), chosen.length === 1 ? `${chosen[0].p.name.replace(/[^\w]+/g, '_')}_statement_${stamp}` : `customer_statements_${stamp}`).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
 
   const t = total(list)
@@ -115,7 +126,7 @@ export default function Statements() {
 
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-sm">
         <span className="mr-auto text-sm"><b>{chosen.length}</b> selected{chosen.length > 0 && <button className="ml-2 text-xs text-accent" onClick={() => setPicked(new Set())}>clear</button>}</span>
-        <Button size="sm" onClick={summaryCsv}><FileSpreadsheet /> Summary Excel</Button>
+        <Button size="sm" onClick={summaryXlsx}><FileSpreadsheet /> Summary Excel</Button>
         <Button size="sm" variant="primary" onClick={summaryPdf}><FileDown /> Summary PDF</Button>
         <Button size="sm" variant="primary" onClick={ledgersPdf}><Files /> Full ledgers PDF</Button>
       </div>

@@ -112,7 +112,8 @@ export async function exportLedgersPdf(items: { title: string; s: Statement; sty
 }
 
 /** A titled summary table as an A4 PDF in the same style. `right` lists the columns to right-align. */
-export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = []) {
+type RGB = [number, number, number]
+export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = [], tint?: (row: number, col: number, section: 'body' | 'foot') => RGB | undefined) {
   const [{ jsPDF }, { autoTable }] = await loadPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: head.length > 7 ? 'landscape' : 'portrait' })
   autoTable(doc, {
@@ -122,6 +123,15 @@ export async function exportTablePdf(title: string, sub: string, head: string[],
     body,
     foot: foot ? [foot] : undefined,
     columnStyles: Object.fromEntries(right.map((i) => [i, { halign: 'right' as const }])),
+    didParseCell: (h) => {
+      if (h.section === 'head' && h.row.index === 1 && right.includes(h.column.index)) h.cell.styles.halign = 'right'
+      if (h.section === 'foot' && h.column.index === 0) h.cell.styles.halign = 'left'
+      const c = tint && h.section !== 'head' ? tint(h.row.index, h.column.index, h.section) : undefined
+      if (c) {
+        h.cell.styles.textColor = c
+        h.cell.styles.fontStyle = 'bold'
+      }
+    },
   })
   const w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight()
   const pages = doc.getNumberOfPages()
@@ -133,6 +143,9 @@ export async function exportTablePdf(title: string, sub: string, head: string[],
   }
   download(name + '.pdf', doc.output('blob'))
 }
+
+/** Save a Blob under a file name (e.g. an .xlsx from lib/xlsx). */
+export const saveFile = download
 
 /** Any table as a CSV that opens in Excel. */
 export function downloadCsv(name: string, rows: string[][]) {
