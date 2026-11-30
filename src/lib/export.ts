@@ -113,7 +113,7 @@ export async function exportLedgersPdf(items: { title: string; s: Statement; sty
 
 /** A titled summary table as an A4 PDF in the same style. `right` lists the columns to right-align. */
 type RGB = [number, number, number]
-export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = [], tint?: (row: number, col: number, section: 'body' | 'foot') => RGB | undefined, opts: { width?: number; zebra?: boolean } = {}) {
+export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = [], tint?: (row: number, col: number, section: 'body' | 'foot') => RGB | undefined, opts: { width?: number; zebra?: boolean; headLeft?: boolean } = {}) {
   const [{ jsPDF }, { autoTable }] = await loadPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: head.length > 7 ? 'landscape' : 'portrait' })
   // a narrower table, centred, keeps each name close to its amount
@@ -129,8 +129,8 @@ export async function exportTablePdf(title: string, sub: string, head: string[],
     foot: foot ? [foot] : undefined,
     columnStyles: Object.fromEntries(right.map((i) => [i, { halign: 'right' as const }])),
     didParseCell: (h) => {
-      if (h.section === 'head' && h.row.index === 1 && right.includes(h.column.index)) h.cell.styles.halign = 'right'
-      if (h.section === 'foot' && h.column.index === 0) h.cell.styles.halign = 'left'
+      if (h.section === 'head' && h.row.index === 1) h.cell.styles.halign = right.includes(h.column.index) ? 'right' : opts.headLeft ? 'left' : 'center'
+      if (h.section === 'foot' && !right.includes(h.column.index)) h.cell.styles.halign = 'left'
       const c = tint && h.section !== 'head' ? tint(h.row.index, h.column.index, h.section) : undefined
       if (c) {
         h.cell.styles.textColor = c
