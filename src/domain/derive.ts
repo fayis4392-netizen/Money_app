@@ -124,6 +124,11 @@ export function deriveLines(d: AppData): PartyLine[] {
     if (c.kind === 'add') add({ partyId: c.partyId, currency: c.currency, date: at, particulars: 'Capital added' + note, amount: c.amount, ref, sub: c.entryNo })
     if (c.kind === 'withdraw') add({ partyId: c.partyId, currency: c.currency, date: at, particulars: 'Capital withdrawn' + note, amount: -c.amount, ref, sub: c.entryNo })
     if (c.kind === 'drawings') add({ partyId: c.partyId, currency: c.currency, date: at, particulars: 'Profit taken by owner' + note, amount: -c.amount, ref, sub: c.entryNo })
+    if (c.kind === 'adjust') {
+      const amt = c.side === 'cr' ? -c.amount : c.amount
+      add({ partyId: c.partyId, currency: c.currency, date: at, particulars: 'Balance adjustment' + note, amount: amt, ref, sub: c.entryNo })
+      if (c.voided) add({ partyId: c.partyId, currency: c.currency, date: c.voided.at, particulars: `Voided ${c.entryNo}: ${c.voided.reason}`, amount: -amt, ref, sub: c.entryNo, reversal: true })
+    }
     if (c.kind === 'transfer') {
       add({ partyId: c.partyId, currency: c.currency, date: at, particulars: 'Moved to ' + name(c.toPartyId!) + note, amount: -c.amount, ref, sub: c.entryNo })
       add({ partyId: c.toPartyId!, currency: c.currency, date: at, particulars: 'Funds from ' + name(c.partyId) + note, amount: c.amount, ref, sub: c.entryNo })

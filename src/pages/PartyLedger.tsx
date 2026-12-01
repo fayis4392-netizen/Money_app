@@ -1,8 +1,9 @@
-import { ArrowLeftRight, FileDown, MessageCircle, FileSpreadsheet, HandCoins, Handshake, Landmark, Plus, Send } from 'lucide-react'
+import { ArrowLeftRight, FileDown, Scale, MessageCircle, FileSpreadsheet, HandCoins, Handshake, Landmark, Plus, Send } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { cancelDeal, setNarration, voidExpense } from '@/data/actions'
+import { cancelDeal, setNarration, voidAdjustment, voidExpense } from '@/data/actions'
+import { AdjustmentDialog } from '@/components/party/AdjustmentDialog'
 import { VoidDialog } from '@/components/VoidDialog'
 import { TransferDialog } from '@/components/transfer/TransferDialog'
 import { CapitalDialog } from '@/pages/Capital'
@@ -10,7 +11,7 @@ import { ExpenseDialog } from '@/components/expense/ExpenseDialog'
 import { useData } from '@/data/store'
 import { canCorrect, deriveLines, partyStatement, type PartyLine } from '@/domain/derive'
 import { dmy, drcr, f3, fdt, todayStr } from '@/domain/format'
-import { DISTRIBUTOR_CHARGE, OPENING_CURRENCY, PARTY_TYPE_LABEL, type Currency, type Deal, type Expense, type Receipt, type Transfer, type TransferKind } from '@/domain/types'
+import { DISTRIBUTOR_CHARGE, OPENING_CURRENCY, PARTY_TYPE_LABEL, type Currency, type CapitalEntry, type Deal, type Expense, type Receipt, type Transfer, type TransferKind } from '@/domain/types'
 import { exportLedgerCsv, exportLedgerPdf, fileName, ledgerPdfFile, type LedgerStyle } from '@/lib/export'
 import { WhatsAppDialog, type WhatsAppShare } from '@/components/WhatsAppDialog'
 import { attempt, cn } from '@/lib/utils'
@@ -36,13 +37,15 @@ export default function PartyLedger() {
   const [voidingTr, setVoidingTr] = useState<Transfer | null>(null)
   const [capital, setCapital] = useState(false)
   const [voidingExp, setVoidingExp] = useState<Expense | null>(null)
+  const [adjust, setAdjust] = useState<{ edit?: CapitalEntry } | null>(null)
+  const [voidingAdj, setVoidingAdj] = useState<CapitalEntry | null>(null)
   const [whatsapp, setWhatsapp] = useState<WhatsAppShare | null>(null)
   const [cancellingDeal, setCancellingDeal] = useState<Deal | null>(null)
   const { correctDeal, newDeal } = useDealDialog()
   // the Dubai agent's AED account shows ₹ and SAR beside each line instead of qty and rate
   const styleFor = (cur: Currency): LedgerStyle => (p?.type === 'dubai_agent' && cur === 'AED' ? 'agent' : 'books')
   // entries that were voided: the original line is struck out, its reversing line shown plainly
-  const voided = new Set([...data.receipts, ...data.transfers, ...data.expenses].filter((x) => x.voided).map((x) => x.id))
+  const voided = new Set([...data.receipts, ...data.transfers, ...data.expenses, ...data.capital].filter((x) => x.voided).map((x) => x.id))
 
   const currencies = useMemo(() => {
     if (!p) return []
@@ -82,6 +85,16 @@ export default function PartyLedger() {
           <Button size="sm" variant="danger" onClick={() => setVoidingExp(ex)}>Void</Button>
         </>
       )
+    }
+    if (r.ref.kind === 'capital') {
+      const c = data.capital.find((x) => x.id === r.ref.id)
+      if (c?.kind === 'adjust')
+        return c.voided ? null : (
+          <>
+            <Button size="sm" onClick={() => setAdjust({ edit: c })}>Edit</Button>
+            <Button size="sm" variant="danger" onClick={() => setVoidingAdj(c)}>Void</Button>
+          </>
+        )
     }
     const deal = r.ref.kind === 'deal' ? data.deals.find((x) => x.id === r.ref.id) : undefined
     return (
@@ -143,6 +156,7 @@ export default function PartyLedger() {
           {p.type === 'operator' && <Button variant="primary" onClick={() => setCapital(true)}><Landmark /> Capital entry</Button>}
           {p.type === 'distributor' && <Button onClick={() => setExpense({ category: DISTRIBUTOR_CHARGE })}><Plus /> Day's charge</Button>}
           {p.type !== 'saudi_customer' && <Button onClick={() => setExpense({})}><Plus /> Expense</Button>}
+          {p.type !== 'saudi_customer' && p.type !== 'operator' && <Button onClick={() => setAdjust({})}><Scale /> Balance adjustment</Button>}
         </div>
       </div>
 
@@ -160,7 +174,7 @@ export default function PartyLedger() {
               <h3 className="font-bold">{cur} ledger</h3>
               <div className="text-sm">Balance <b className={cn('tabular-nums', s.totals.balance > 0.0005 ? 'text-pos' : s.totals.balance < -0.0005 ? 'text-neg' : '')}>{cur} {drcr(s.totals.balance)}</b></div>
             </div>
-            {s.rows.length ? <LedgerTable rows={s.rows as Row[]} totals={s.totals} actions={rowActions} receipts={data.receipts} voided={voided} style={styleFor(cur)} customer={p.type === 'saudi_customer'} /> : <Empty>No entries in this period</Empty>}
+            {s.rows.length ? <LedgerTable rows={s.rows as Row[]} totals={s.totals} actions={rowActions} receipts={data.receipts} capital={data.capital} voided={voided} style={styleFor(cur)} customer={p.type === 'saudi_customer'} /> : <Empty>No entries in this period</Empty>}
             <div className="flex justify-end gap-2 border-t border-border px-4 py-3 md:px-5">
               <Button size="sm" onClick={() => exportLedgerCsv(title, s, name, styleFor(cur))}><FileSpreadsheet /> Excel (CSV)</Button>
               <Button size="sm" onClick={() => exportLedgerPdf(title, s, name, styleFor(cur)).catch((e) => toast.error('PDF failed: ' + (e as Error).message))}><FileDown /> PDF</Button>
@@ -196,6 +210,8 @@ export default function PartyLedger() {
       <CapitalDialog open={capital} partyId={p.id} onClose={() => setCapital(false)} />
       <ExpenseDialog open={!!expense} edit={expense?.edit} paidById={p.id} category={expense?.category} onClose={() => setExpense(null)} />
       <ReasonDialog open={!!voidingExp} title={`Void ${voidingExp?.no ?? ''}`} message="The expense stays on the ledger, struck out, with a reversing line." confirm="Void expense" danger onClose={() => setVoidingExp(null)} onConfirm={(r) => attempt(() => voidExpense(voidingExp!.id, r), 'Expense voided')} />
+      <AdjustmentDialog open={!!adjust} party={p} edit={adjust?.edit} onClose={() => setAdjust(null)} />
+      <ReasonDialog open={!!voidingAdj} title={`Void ${voidingAdj?.entryNo ?? ''}`} message="The adjustment stays on the ledger, struck out, with a reversing line. It also comes off the Owner's account." confirm="Void adjustment" danger onClose={() => setVoidingAdj(null)} onConfirm={(r) => attempt(() => voidAdjustment(voidingAdj!.id, r), 'Adjustment voided')} />
       <PartyDialog open={editParty} type={p.type} party={p} onClose={() => setEditParty(false)} />
       <ReceiptDialog open={!!receipt} customer={p.type === 'saudi_customer' ? p : undefined} collectorId={p.type === 'saudi_collector' ? p.id : undefined} edit={receipt?.edit} onClose={() => setReceipt(null)} />
       <VoidDialog target={voiding && { kind: 'receipt', id: voiding.id }} no={voiding?.receiptNo} onClose={() => setVoiding(null)} />
@@ -218,7 +234,7 @@ const FLOW: Record<'customer' | 'holder', { in: string; out: string; inHint: str
 }
 type Flow = 'all' | 'in' | 'out'
 
-function LedgerTable({ rows: allRows, totals, actions, receipts, voided, style, customer }: { rows: Row[]; totals: { qty: number; debit: number; credit: number; balance: number }; actions: (r: Row) => React.ReactNode; receipts: Receipt[]; voided: Set<string>; style: LedgerStyle; customer: boolean }) {
+function LedgerTable({ rows: allRows, totals, actions, receipts, capital, voided, style, customer }: { rows: Row[]; totals: { qty: number; debit: number; credit: number; balance: number }; actions: (r: Row) => React.ReactNode; receipts: Receipt[]; capital: CapitalEntry[]; voided: Set<string>; style: LedgerStyle; customer: boolean }) {
   const agent = style === 'agent'
   const [flow, setFlow] = useState<Flow>('all')
   const words = FLOW[customer ? 'customer' : 'holder']
@@ -259,10 +275,12 @@ function LedgerTable({ rows: allRows, totals, actions, receipts, voided, style, 
   }
   const tags = (r: Row) => {
     const rc = r.ref.kind === 'receipt' ? receipts.find((x) => x.id === r.ref.id) : undefined
-    const hist = rc?.edits.map((e) => `${fdt(e.at)}: ${e.changes.join(', ')} — ${e.reason}`).join('\n')
+    const cap = r.ref.kind === 'capital' ? capital.find((x) => x.id === r.ref.id) : undefined
+    const edits = rc?.edits ?? cap?.edits ?? []
+    const hist = edits.map((e) => `${fdt(e.at)}: ${e.changes.join(', ')} — ${e.reason}`).join('\n')
     return (
       <>
-        {(r.reworded || (rc && rc.edits.length > 0 && !r.reversal)) && <Badge className="ml-1" title={hist || 'Particulars reworded'}>edited</Badge>}
+        {(r.reworded || (edits.length > 0 && !r.reversal)) && <Badge className="ml-1" title={hist || 'Particulars reworded'}>edited</Badge>}
         {struck(r) && <Badge className="ml-1 bg-red-500/15 text-red-600 no-underline dark:text-red-300">voided</Badge>}
       </>
     )

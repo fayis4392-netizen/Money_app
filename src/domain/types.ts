@@ -230,8 +230,11 @@ export interface Transfer {
   createdAt: string
 }
 
-/** add/withdraw: the owner's capital · drawings: profit the owner takes · transfer: moved between holders */
-export type CapitalKind = 'add' | 'withdraw' | 'drawings' | 'transfer'
+/**
+ * add/withdraw: the owner's capital · drawings: profit the owner takes · transfer: moved between holders
+ * adjust: a balance adjustment on a party (e.g. settled outside the app); the other side is the owner's account
+ */
+export type CapitalKind = 'add' | 'withdraw' | 'drawings' | 'transfer' | 'adjust'
 export interface CapitalEntry {
   id: string
   entryNo: string
@@ -241,8 +244,14 @@ export interface CapitalEntry {
   partyId: string // where the money is (add) / comes from (withdraw, transfer)
   toPartyId?: string // transfer only
   date: string // yyyy-mm-dd
-  note: string
+  note: string // adjust: the reason (required)
+  side?: 'dr' | 'cr' // adjust only: Dr raises the party's balance, Cr lowers it
+  edits?: { at: string; changes: string[]; reason: string }[]
+  voided?: { at: string; reason: string }
 }
+
+/** A live balance adjustment's effect on the party, signed like a ledger line (Dr +); 0 for anything else. */
+export const adjustAmount = (c: CapitalEntry) => (c.kind === 'adjust' && !c.voided ? (c.side === 'cr' ? -c.amount : c.amount) : 0)
 
 /* ---------------- expenses ---------------- */
 /** The day's charge / commission a distributor takes, entered once a day (not per deal). Counted as delivery charges in profit. */

@@ -3,7 +3,7 @@ import { balances, dealProfit } from './derive'
 import { expenseTotals } from './expenses'
 import { inrPerSar, round2 } from './pricing'
 import { achievedRates, actualProfit } from './transfers'
-import { OPENING_CURRENCY, type Currency } from './types'
+import { OPENING_CURRENCY, type Currency, adjustAmount } from './types'
 
 /**
  * ₹ value of SAR and AED for the books check. Uses the rates actually achieved through
@@ -50,7 +50,8 @@ export function booksCheck(d: AppData, mode: 'achieved' | 'today' = 'achieved') 
     }
   const open = d.deals.filter((x) => x.status !== 'cancelled' && x.status !== 'completed')
   const toDeliver = open.reduce((t, x) => t + x.inrPayout + (x.distributorId ? x.distributorFeeInr : fee), 0)
-  const capital = d.capital.reduce((t, c) => t + (c.kind === 'add' ? 1 : c.kind === 'withdraw' ? -1 : 0) * toInr(c.amount, c.currency), 0)
+  // balance adjustments count like capital: the owner covered (or took) the difference
+  const capital = d.capital.reduce((t, c) => t + (c.kind === 'add' ? toInr(c.amount, c.currency) : c.kind === 'withdraw' ? -toInr(c.amount, c.currency) : toInr(adjustAmount(c), c.currency)), 0)
   // profit the owner has taken out (valued like the deal method, so the two still agree)
   const taken = d.capital.reduce((t, c) => t + (c.kind === 'drawings' ? converter(deal)(c.amount, c.currency) : 0), 0)
   const openings = d.parties.reduce((t, p) => t + (p.opening ? toInr(p.opening.amount, OPENING_CURRENCY[p.type]) : 0), 0)

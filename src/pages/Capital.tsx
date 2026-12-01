@@ -11,7 +11,7 @@ import { exportLedgerPdf } from '@/lib/export'
 import { attempt, cn } from '@/lib/utils'
 import { Button, Card, CardHeader, Dialog, Empty, Field, Input, Select, Stat } from '@/components/ui'
 
-const KIND: Record<CapitalKind, string> = { add: 'Capital put in', withdraw: 'Capital taken back', drawings: 'Profit taken', transfer: 'Moved' }
+const KIND: Record<CapitalKind, string> = { add: 'Capital put in', withdraw: 'Capital taken back', drawings: 'Profit taken', transfer: 'Moved', adjust: 'Balance adjustment' }
 const inr = (n: number) => money(n, 'INR')
 
 /** The owner's account: capital in, profit earned, profit taken, and what's left in the business. */
@@ -31,7 +31,7 @@ export default function Capital() {
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <Stat label="Owner's total in the business" value={inr(o.balance)} sub="capital + profit not taken" />
-        <Stat label="Capital" value={inr(o.openings + o.capitalIn - o.capitalOut)} sub={o.openings ? `incl. ${inr(o.openings)} from the old books` : 'put in − taken back'} />
+        <Stat label="Capital" value={inr(o.openings + o.capitalIn - o.capitalOut + o.adjustments)} sub={[o.openings ? `incl. ${inr(o.openings)} from the old books` : 'put in − taken back', o.adjustments ? `${inr(o.adjustments)} balance adjustments` : ''].filter(Boolean).join(' · ')} />
         <Stat label="Profit earned" value={<span className={o.profit >= 0 ? 'text-pos' : 'text-neg'}>{inr(o.profit)}</span>} sub={<>after expenses · <Link className="text-accent" to="/profit-loss">P&amp;L</Link></>} />
         <Stat label="Profit left to take" value={<span className={o.profitLeft >= 0 ? 'text-pos' : 'text-neg'}>{inr(o.profitLeft)}</span>} sub={`${inr(o.taken)} taken so far`} />
       </div>
@@ -83,10 +83,10 @@ export default function Capital() {
         {data.capital.length ? (
           <ul className="divide-y divide-border border-t border-border">
             {[...data.capital].reverse().map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm tabular-nums md:px-5">
+              <li key={c.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm tabular-nums md:px-5', c.voided && 'text-muted line-through')}>
                 <span className="w-24 text-xs text-muted">{dmy(c.date)} · {c.entryNo}</span>
-                <span className="min-w-0 flex-1">{KIND[c.kind]} · <Link className="text-accent" to={'/parties/' + c.partyId}>{name(c.partyId)}</Link>{c.toPartyId && <> → <Link className="text-accent" to={'/parties/' + c.toPartyId}>{name(c.toPartyId)}</Link></>}{c.note && <span className="text-muted"> · {c.note}</span>}</span>
-                <b className={cn(c.kind === 'add' && 'text-pos', (c.kind === 'withdraw' || c.kind === 'drawings') && 'text-neg')}>{c.kind === 'withdraw' || c.kind === 'drawings' ? '− ' : ''}{money(c.amount, c.currency)}</b>
+                <span className="min-w-0 flex-1">{KIND[c.kind]} · <Link className="text-accent" to={'/parties/' + c.partyId}>{name(c.partyId)}</Link>{c.toPartyId && <> → <Link className="text-accent" to={'/parties/' + c.toPartyId}>{name(c.toPartyId)}</Link></>}{c.note && <span className="text-muted"> · {c.note}</span>}{c.voided && <span className="text-muted"> · voided</span>}</span>
+                <b className={cn((c.kind === 'add' || (c.kind === 'adjust' && c.side !== 'cr')) && 'text-pos', (c.kind === 'withdraw' || c.kind === 'drawings') && 'text-neg')}>{c.kind === 'withdraw' || c.kind === 'drawings' ? '− ' : ''}{money(c.amount, c.currency)}{c.kind === 'adjust' ? (c.side === 'cr' ? ' Cr' : ' Dr') : ''}</b>
               </li>
             ))}
           </ul>
@@ -99,7 +99,7 @@ export default function Capital() {
   )
 }
 
-const TITLE: Record<CapitalKind, string> = { add: 'Put in capital', withdraw: 'Take back capital', drawings: 'Take profit', transfer: 'Move money between holders' }
+const TITLE: Record<CapitalKind, string> = { add: 'Put in capital', withdraw: 'Take back capital', drawings: 'Take profit', transfer: 'Move money between holders', adjust: 'Balance adjustment' }
 
 /** Capital / profit entry form; `partyId` preselects who holds the money (e.g. from their ledger). */
 export function CapitalDialog({ open, partyId, kind, profitLeft, onClose }: { open: boolean; partyId?: string; kind?: CapitalKind; profitLeft?: number; onClose: () => void }) {

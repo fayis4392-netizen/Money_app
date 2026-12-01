@@ -24,7 +24,7 @@ const checkSize = (amount: number, cur: Currency) => {
   if (amount > BIG[cur]) sure(`${cur} ${amount.toLocaleString('en-IN')} is a very large amount. Is it right (no extra zero)?`)
 }
 /** Currencies each kind of party normally holds. */
-const HOLDS: Record<PartyType, Currency[]> = { saudi_customer: ['SAR'], saudi_collector: ['SAR'], dubai_collector: ['SAR', 'AED'], dubai_agent: ['AED'], distributor: ['INR'], operator: ['SAR', 'AED', 'INR'] }
+export const HOLDS: Record<PartyType, Currency[]> = { saudi_customer: ['SAR'], saudi_collector: ['SAR'], dubai_collector: ['SAR', 'AED'], dubai_agent: ['AED'], distributor: ['INR'], operator: ['SAR', 'AED', 'INR'] }
 
 function check<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input)
@@ -526,7 +526,7 @@ export function voidTransfer(id: string, reason: string, withDependents = false)
 
 /* ======================= operator capital ======================= */
 const capitalSchema = z.object({
-  kind: z.enum(['add', 'withdraw', 'drawings', 'transfer']),
+  kind: z.enum(['add', 'withdraw', 'drawings', 'transfer'], { error: 'Choose the kind of entry' }),
   amount: positive('the amount'),
   currency: z.enum(['SAR', 'AED', 'INR']),
   partyId: z.string().min(1, 'Choose where the money is'),
@@ -552,6 +552,61 @@ export function capitalEntry(input: unknown): CapitalEntry {
   const c: CapitalEntry = { id: uid(), entryNo: 'C-' + String(n).padStart(4, '0'), ...v, amount: round3(v.amount), toPartyId: v.kind === 'transfer' ? v.toPartyId : undefined }
   setState((s) => ({ ...s, capital: [...s.capital, c], counters: { ...s.counters, capital: n } }))
   return c
+}
+
+/* ======================= balance adjustments ======================= */
+const adjustSchema = z.object({
+  partyId: z.string().min(1, 'Choose the party'),
+  currency: z.enum(['SAR', 'AED', 'INR']),
+  side: z.enum(['dr', 'cr'], { error: 'Choose Dr or Cr' }),
+  amount: positive('the amount'),
+  date: day(),
+  note: z.string().trim().min(1, 'Give the reason for the adjustment'),
+})
+
+function adjustFields(input: unknown) {
+  const v = check(adjustSchema, input)
+  const p = party(v.partyId)
+  if (!p) fail('Choose the party')
+  if (p!.type === 'saudi_customer') fail("A customer's balance is changed with a receipt or a deal, not an adjustment")
+  if (p!.type === 'operator') fail("The owner's cash is changed with a capital entry, not an adjustment")
+  if (!HOLDS[p!.type].includes(v.currency)) fail(`${p!.name} keeps ${HOLDS[p!.type].join(' / ')}, not ${v.currency}`)
+  checkSize(v.amount, v.currency)
+  return { ...v, amount: round3(v.amount) }
+}
+
+/**
+ * Balance adjustment: a dated line that moves a party's balance (e.g. to zero after settling outside the app).
+ * The other side goes to the owner's account, so profit doesn't change and the books still balance.
+ */
+export function addAdjustment(input: unknown): CapitalEntry {
+  const v = adjustFields(input)
+  const n = getState().counters.capital + 1
+  const c: CapitalEntry = { id: uid(), entryNo: 'C-' + String(n).padStart(4, '0'), kind: 'adjust', ...v, edits: [] }
+  commit((s) => ({ ...s, capital: [...s.capital, c], counters: { ...s.counters, capital: n } }), v.partyId)
+  return c
+}
+
+export function editAdjustment(id: string, input: unknown, reason: string) {
+  const old = getState().capital.find((x) => x.id === id && x.kind === 'adjust') ?? fail('Entry not found')
+  if (old.voided) fail('This entry is voided')
+  if (!reason?.trim()) fail('Give a reason for the change')
+  const v = adjustFields({ ...(input as object), partyId: old.partyId })
+  const changes: string[] = []
+  const side = (x?: string) => (x === 'cr' ? 'Cr' : 'Dr')
+  if (v.amount !== old.amount || v.currency !== old.currency || v.side !== old.side) changes.push(`amount ${old.currency} ${f3(old.amount)} ${side(old.side)} → ${v.currency} ${f3(v.amount)} ${side(v.side)}`)
+  if (v.date !== old.date) changes.push(`date ${dmy(old.date)} → ${dmy(v.date)}`)
+  if (v.note !== old.note) changes.push('reason')
+  if (!changes.length) fail('Nothing changed')
+  const next: CapitalEntry = { ...old, ...v, edits: [...(old.edits ?? []), { at: now(), changes, reason: reason.trim() }] }
+  commit((s) => ({ ...s, capital: s.capital.map((x) => (x.id === id ? next : x)) }), old.partyId)
+}
+
+export function voidAdjustment(id: string, reason: string) {
+  const c = getState().capital.find((x) => x.id === id && x.kind === 'adjust') ?? fail('Entry not found')
+  if (c.voided) fail('Already voided')
+  if (!reason?.trim()) fail('Give a reason')
+  commit((s) => ({ ...s, capital: s.capital.map((x) => (x.id === id ? { ...c, voided: { at: now(), reason: reason.trim() } } : x)) }), c.partyId)
 }
 
 /* ======================= expenses ======================= */

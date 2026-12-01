@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addExpense, addReceipt, addTransfer, editExpense, voidExpense, cancelDeal, editTransfer, voidTransfer, editReceipt, reverseAndReenter, setNarration, voidReceipt, voidPlan, saveParty, setRates, setConfirmer, undoDealStep, capitalEntry, UserError } from './actions'
+import { addExpense, addReceipt, addTransfer, editExpense, voidExpense, cancelDeal, editTransfer, voidTransfer, editReceipt, reverseAndReenter, setNarration, voidReceipt, voidPlan, saveParty, setRates, setConfirmer, undoDealStep, capitalEntry, addAdjustment, editAdjustment, voidAdjustment, UserError } from './actions'
 import { clearAll, loadSample } from './sample'
 import { getState } from './store'
 import { booksCheck } from '@/domain/books'
+import { ownerAccount } from '@/domain/owner'
 import { balances, partyStatement } from '@/domain/derive'
 import { achievedRates, actualProfit, viaAgent } from '@/domain/transfers'
 import { expenseTotals } from '@/domain/expenses'
@@ -183,6 +184,49 @@ describe('sample books', () => {
     voidTransfer(ex.id, 'test', true)
     expect(getState().transfers.find((x) => x.id === t.id)!.voided).toBeTruthy()
     expect(balances(getState())[dc].AED).toBeCloseTo(aedStart, 3)
+  })
+
+  it('a balance adjustment brings a distributor to zero without touching profit', () => {
+    const dist = getState().parties.find((p) => p.type === 'distributor')!.id
+    // make the distributor owed money (a Cr balance), as after settling outside the app
+    const q = getState().settings.dubaiQuote, agent = getState().parties.find((p) => p.type === 'dubai_agent')!.id
+    addTransfer({ kind: 'payout', date: '2026-11-20', fromId: agent, toId: dist, amount: 10_000, rate: q })
+    const before = booksCheck(getState()), owner = ownerAccount(getState(), '2026-11-30')
+    const now = balances(getState())[dist].INR
+    const side = now < 0 ? 'dr' : 'cr'
+    const linesBefore = partyStatement(getState(), dist, 'INR', undefined, '2026-11-29').totals.balance
+    // a reason is required, and customers / the owner can't be adjusted
+    expect(() => addAdjustment({ partyId: dist, currency: 'INR', side, amount: Math.abs(now), date: '2026-11-30', note: '' })).toThrow(/reason/)
+    expect(() => addAdjustment({ partyId: rayees().id, currency: 'SAR', side: 'cr', amount: 5, date: '2026-11-30', note: 'x' })).toThrow(/customer/)
+    expect(() => addAdjustment({ partyId: dist, currency: 'SAR', side: 'cr', amount: 5, date: '2026-11-30', note: 'x' })).toThrow(/keeps INR/)
+    const c = addAdjustment({ partyId: dist, currency: 'INR', side, amount: Math.abs(now), date: '2026-11-30', note: 'settled outside the app' })
+    expect(balances(getState())[dist].INR).toBeCloseTo(0, 3)
+    expect(partyStatement(getState(), dist, 'INR').rows.at(-1)!.particulars).toBe('Balance adjustment · settled outside the app')
+    // earlier statements don't change
+    expect(partyStatement(getState(), dist, 'INR', undefined, '2026-11-29').totals.balance).toBe(linesBefore)
+    // profit is the same, the books still balance, and the owner's account carries the other side
+    const after = booksCheck(getState())
+    expect(after.dealMethod).toBeCloseTo(before.dealMethod, 2)
+    expect(after.booksProfit).toBeCloseTo(before.booksProfit, 0)
+    expect(Math.abs(after.difference)).toBeLessThan(1)
+    const o = ownerAccount(getState(), '2026-11-30')
+    expect(o.adjustments).toBeCloseTo(-now, 2)
+    expect(o.profit).toBeCloseTo(owner.profit, 2)
+    // edit needs a reason and is logged; void puts it all back
+    expect(() => editAdjustment(c.id, { currency: 'INR', side, amount: 1, date: '2026-11-30', note: 'settled outside the app' }, '')).toThrow(UserError)
+    editAdjustment(c.id, { currency: 'INR', side, amount: Math.abs(now) - 100, date: '2026-11-30', note: 'settled outside the app' }, 'typo')
+    expect(Math.abs(balances(getState())[dist].INR)).toBeCloseTo(100, 3)
+    expect(getState().capital.find((x) => x.id === c.id)!.edits).toHaveLength(1)
+    voidAdjustment(c.id, 'entered by mistake')
+    expect(balances(getState())[dist].INR).toBeCloseTo(now, 3)
+    expect(ownerAccount(getState(), '2026-11-30').adjustments).toBe(0)
+    expect(Math.abs(booksCheck(getState()).difference)).toBeLessThan(1)
+  })
+
+  it('a Cr adjustment cannot take the Dubai collector below zero', () => {
+    const dc = getState().parties.find((p) => p.type === 'dubai_collector')!.id
+    const sar = balances(getState())[dc].SAR
+    expect(() => addAdjustment({ partyId: dc, currency: 'SAR', side: 'cr', amount: sar + 10, date: '2026-11-30', note: 'x' })).toThrow(UserError)
   })
 
   it('money is never created or lost', () => {
