@@ -60,7 +60,8 @@ export default function PartyLedger() {
     if (r.opening) return <Button size="sm" onClick={() => setEditParty(true)}>Edit</Button>
     if (r.ref.kind === 'receipt') {
       const rc = data.receipts.find((x) => x.id === r.ref.id)!
-      if (rc.voided || rc.customerId !== p.id) return <Button size="sm" onClick={() => setReword(r)}>Edit</Button>
+      // one receipt shows on both the customer's and the collector's ledger; editing either side changes both
+      if (rc.voided) return <Button size="sm" onClick={() => setReword(r)}>Edit</Button>
       return (
         <>
           <Button size="sm" onClick={() => setReceipt({ edit: rc })}>Edit</Button>
@@ -213,7 +214,7 @@ export default function PartyLedger() {
       <AdjustmentDialog open={!!adjust} party={p} edit={adjust?.edit} onClose={() => setAdjust(null)} />
       <ReasonDialog open={!!voidingAdj} title={`Void ${voidingAdj?.entryNo ?? ''}`} message="The adjustment stays on the ledger, struck out, with a reversing line. It also comes off the Owner's account." confirm="Void adjustment" danger onClose={() => setVoidingAdj(null)} onConfirm={(r) => attempt(() => voidAdjustment(voidingAdj!.id, r), 'Adjustment voided')} />
       <PartyDialog open={editParty} type={p.type} party={p} onClose={() => setEditParty(false)} />
-      <ReceiptDialog open={!!receipt} customer={p.type === 'saudi_customer' ? p : undefined} collectorId={p.type === 'saudi_collector' ? p.id : undefined} edit={receipt?.edit} onClose={() => setReceipt(null)} />
+      <ReceiptDialog open={!!receipt} customer={receipt?.edit ? data.parties.find((x) => x.id === receipt.edit!.customerId) : p.type === 'saudi_customer' ? p : undefined} collectorId={p.type === 'saudi_collector' ? p.id : undefined} edit={receipt?.edit} onClose={() => setReceipt(null)} />
       <VoidDialog target={voiding && { kind: 'receipt', id: voiding.id }} no={voiding?.receiptNo} onClose={() => setVoiding(null)} />
       <Dialog open={!!reword} onClose={() => setReword(null)} title="Edit particulars" footer={<><Button onClick={() => setReword(null)}>Cancel</Button><Button variant="primary" type="submit" form="reword-form">Save</Button></>}>
         {reword && (
