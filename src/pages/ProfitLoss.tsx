@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { useData } from '@/data/store'
 import { dmy, money, todayStr } from '@/domain/format'
 import { monthsIn, pnlRate, profitAndLoss, type PnL } from '@/domain/pnl'
+import { inrPerSar } from '@/domain/pricing'
+import type { Currency } from '@/domain/types'
 import { downloadCsv, exportTablePdf } from '@/lib/export'
 import { useToInr } from '@/lib/useToInr'
 import { cn } from '@/lib/utils'
@@ -25,7 +27,6 @@ function rangeOf(p: Preset, custom: { from: string; to: string }) {
   return { from: '', to: '' }
 }
 const MONTH = (ym: string) => new Date(ym + '-15').toLocaleString('en-GB', { month: 'short', year: 'numeric' })
-const signed = (v: number) => (v < 0 ? '− ' + money(-v, 'INR') : money(v, 'INR'))
 const pct = (n: number, of: number) => (of ? `${((n / of) * 100).toFixed(1)}%` : '—')
 
 /** The statement's lines, shared by the screen, the month table and the exports. */
@@ -49,6 +50,7 @@ export default function ProfitLoss() {
   const [preset, setPreset] = useState<Preset>('this-month')
   const [custom, setCustom] = useState({ from: todayStr().slice(0, 8) + '01', to: todayStr() })
   const [view, setView] = useState<'statement' | 'months'>('statement')
+  const [cur, setCur] = useState<Currency>('SAR')
   const { from, to } = rangeOf(preset, custom)
   const f = from || undefined, t = to || undefined
 
@@ -56,7 +58,15 @@ export default function ProfitLoss() {
   const p = useMemo(() => profitAndLoss(data, toInr, f, t, rate), [data, toInr, f, t, rate])
   const months = useMemo(() => monthsIn(data, f, t).map((ym) => ({ ym, p: profitAndLoss(data, toInr, f && f > ym + '-01' ? f : ym + '-01', t && t < ym + '-31' ? t : ym + '-31', rate) })), [data, toInr, f, t, rate])
   const categories = [...new Set([...p.expenses.map((e) => e.category), ...months.flatMap((m) => m.p.expenses.map((e) => e.category))])]
-  const L = lines(p, categories)
+  // shown in SAR: every ₹ figure divided by the same ₹ per SAR the sales were valued at
+  const per = rate ?? inrPerSar(data.settings.dubaiQuote, data.settings.sarPerAed)
+  const cv = (v: number) => {
+    const r = cur === 'SAR' && !Number.isNaN(v) ? v / per : v
+    return r === 0 ? 0 : r // no "-0.00"
+  }
+  const L = lines(p, categories).map((l) => ({ ...l, value: (x: PnL) => cv(l.value(x)) }))
+  const m = (v: number) => money(cv(v), cur)
+  const signed = (v: number) => (v < 0 ? '− ' + money(-v, cur) : money(v, cur))
   const period = from || to ? `${dmy(from) || 'start'} to ${dmy(to) || dmy(todayStr())}` : `all time to ${dmy(todayStr())}`
   const basis = rate ? `Sales valued at Rs ${rate.toFixed(4)} per SAR achieved through Dubai` : "Sales valued at each deal's quoted rate (no exchanges yet)"
   const n2 = (n: number) => (Number.isNaN(n) ? '' : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
@@ -65,10 +75,10 @@ export default function ProfitLoss() {
   const exportRows = () =>
     view === 'months'
       ? { head: ['', ...months.map((m) => MONTH(m.ym)), 'Total'], body: L.map((l) => [l.label, ...months.map((m) => n2(l.value(m.p))), n2(l.value(p))]) }
-      : { head: ['', 'Rs'], body: L.map((l) => [l.label, n2(l.value(p))]) }
+      : { head: ['', cur === 'SAR' ? 'SAR' : 'Rs'], body: L.map((l) => [l.label, n2(l.value(p))]) }
   const pdf = () => {
     const r = exportRows()
-    exportTablePdf(`Profit & Loss  ·  ${period}`, `${p.deals} deals  ·  ${basis}`, r.head, r.body, undefined, `profit_and_loss_${stamp}`, r.head.map((_, i) => i).slice(1)).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
+    exportTablePdf(`Profit & Loss (${cur === 'SAR' ? 'SAR' : 'Rs'})  ·  ${period}`, `${p.deals} deals  ·  ${basis}`, r.head, r.body, undefined, `profit_and_loss_${stamp}`, r.head.map((_, i) => i).slice(1)).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
   }
   const csv = () => {
     const r = exportRows()
@@ -87,6 +97,12 @@ export default function ProfitLoss() {
             <Field label="To" className="flex-1 sm:max-w-44"><Input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></Field>
           </>
         )}
+        <Field label="Currency" className="flex-1 sm:max-w-32">
+          <Select value={cur} onChange={(e) => setCur(e.target.value as Currency)}>
+            <option value="SAR">SAR</option>
+            <option value="INR">₹ INR</option>
+          </Select>
+        </Field>
         <Field label="Show" className="flex-1 sm:max-w-44">
           <Select value={view} onChange={(e) => setView(e.target.value as 'statement' | 'months')}>
             <option value="statement">Statement</option>
@@ -101,16 +117,16 @@ export default function ProfitLoss() {
       </div>
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Stat label="Sales" value={money(p.sales, 'INR')} sub={`${p.deals} deals · ${money(p.sar, 'SAR')}`} />
-        <Stat label="Gross profit" value={money(p.grossProfit, 'INR')} sub={`${pct(p.grossProfit, p.sales)} of sales`} />
-        <Stat label="Expenses" value={<span className="text-neg">− {money(p.deliveryCharges + p.totalExpenses, 'INR')}</span>} sub="incl. delivery charges" />
-        <Stat label={p.netProfit >= 0 ? 'Net profit' : 'Net loss'} value={<span className={p.netProfit >= 0 ? 'text-pos' : 'text-neg'}>{money(p.netProfit, 'INR')}</span>} sub={`${pct(p.netProfit, p.sales)} of sales`} />
+        <Stat label="Sales" value={m(p.sales)} sub={`${p.deals} deals${cur === 'SAR' ? '' : ' · ' + money(p.sar, 'SAR')}`} />
+        <Stat label="Gross profit" value={m(p.grossProfit)} sub={`${pct(p.grossProfit, p.sales)} of sales`} />
+        <Stat label="Expenses" value={<span className="text-neg">− {m(p.deliveryCharges + p.totalExpenses)}</span>} sub="incl. delivery charges" />
+        <Stat label={p.netProfit >= 0 ? 'Net profit' : 'Net loss'} value={<span className={p.netProfit >= 0 ? 'text-pos' : 'text-neg'}>{m(p.netProfit)}</span>} sub={`${pct(p.netProfit, p.sales)} of sales`} />
       </div>
 
       <Card className="p-0 md:p-0">
         <div className="px-4 pt-4 md:px-5">
           <h3 className="font-bold">Profit &amp; Loss · {period}</h3>
-          <p className="text-xs text-muted">{basis.replace('Rs ', '₹')}. Cancelled deals are left out; expenses are counted on the date paid.</p>
+          <p className="text-xs text-muted">{basis.replace('Rs ', '₹')}{cur === 'SAR' ? `; ₹ costs shown in SAR at ₹${per.toFixed(4)} per SAR` : ''}. Cancelled deals are left out; expenses are counted on the date paid.</p>
         </div>
         {view === 'statement' ? (
           <table className="mt-3 w-full text-sm tabular-nums">

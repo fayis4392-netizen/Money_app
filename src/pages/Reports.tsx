@@ -80,10 +80,10 @@ export default function Reports() {
         const daily = exp.byCategory.get(DISTRIBUTOR_CHARGE) ?? 0
         return (
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            <Stat label="Gross profit" value={money(tot.netInr + tot.fees, 'INR')} sub={`${tot.n} deals · ${rateNow ? 'at achieved rate' : 'at deal rates'}`} />
-            <Stat label="Delivery charge" value={<span className="text-neg">− {money(tot.fees + daily, 'INR')}</span>} sub="paid to distributors" />
-            <Stat label="Other expenses" value={<span className="text-neg">− {money(exp.inr - daily, 'INR')}</span>} sub={`${exp.list.filter((e) => e.category !== DISTRIBUTOR_CHARGE).length} in this period`} />
-            <Stat label="Net profit" value={<span className={net >= 0 ? 'text-pos' : 'text-neg'}>{money(net, 'INR')}</span>} sub="after all costs" />
+            <Stat label="Gross profit" value={money((tot.netInr + tot.fees) / basis, 'SAR')} sub={`${tot.n} deals · ${rateNow ? 'at achieved rate' : 'at deal rates'}`} />
+            <Stat label="Delivery charge" value={<span className="text-neg">− {money((tot.fees + daily) / basis, 'SAR')}</span>} sub="paid to distributors" />
+            <Stat label="Other expenses" value={<span className="text-neg">− {money((exp.inr - daily) / basis, 'SAR')}</span>} sub={`${exp.list.filter((e) => e.category !== DISTRIBUTOR_CHARGE).length} in this period`} />
+            <Stat label="Net profit" value={<span className={net >= 0 ? 'text-pos' : 'text-neg'}>{money(net / basis, 'SAR')}</span>} sub="after all costs" />
           </div>
         )
       })()}

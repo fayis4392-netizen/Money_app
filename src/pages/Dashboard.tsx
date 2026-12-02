@@ -15,6 +15,7 @@ import { DealTable } from './Deals'
 
 const SPAN_KEY = 'exchange-ledger:dashboard-span'
 const inr0 = (n: number) => money(Math.round(n), 'INR').replace(/\.00$/, '')
+const sar0 = (n: number) => money(Math.round(n), 'SAR').replace(/\.0+$/, '')
 const MON = (ym: string) => new Date(ym + '-15').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })
 const DAY = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
@@ -67,13 +68,16 @@ export default function Dashboard() {
   const sample = priceDeal(100_000, s.dubaiQuote, suggestCustomerRate(100_000, s.dubaiQuote, s.slabs), s.sarPerAed, deliveryFee(100_000, s.distributorFeePerLakh))
   const label = (key: string) => (span === '30d' || span === '90d' ? DAY(key) : MON(key))
   const prevLabel = span === '30d' ? 'previous 30 days' : span === '90d' ? 'previous 3 months' : 'previous 12 months'
-  const perLakh = (t: { volume: number; profit: number }) => (t.volume ? (t.profit / t.volume) * 100_000 : 0)
+  // profit is worked out in ₹ and shown in SAR at the same ₹ per SAR achieved through Dubai
+  const per = k.rate ?? inrPerSar(s.dubaiQuote, s.sarPerAed)
+  const toSar = (inr: number) => inr / per
+  const perLakh = (t: { volume: number; profit: number }) => (t.volume ? toSar(t.profit / t.volume) * 100_000 : 0)
   const owed = k.money[0].inr
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Profit is after delivery charges, at ₹{k.rate ? rate(Math.round(k.rate * 1e4) / 1e4) : '—'} per SAR achieved through Dubai. Other expenses are on <Link className="text-accent" to="/profit-loss">Profit &amp; Loss</Link>.</p>
+        <p className="text-sm text-muted">Profit is in SAR, after delivery charges, at ₹{k.rate ? rate(Math.round(k.rate * 1e4) / 1e4) : '—'} per SAR achieved through Dubai. Other expenses are on <Link className="text-accent" to="/profit-loss">Profit &amp; Loss</Link>.</p>
         <Select className="w-auto" value={span} onChange={(e) => pick(e.target.value as Span)} aria-label="Period">
           {Object.entries(SPAN_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
@@ -84,8 +88,8 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <Stat label="₹ delivered" value={data.deals.length ? inr0(k.now.volume) : '—'} sub={data.deals.length ? <Delta now={k.now.volume} prev={k.prev?.volume} label={prevLabel} /> : 'no deals yet'} />
         <Stat label="Deals" value={data.deals.length ? k.now.deals : '—'} sub={data.deals.length ? <Delta now={k.now.deals} prev={k.prev?.deals} label={prevLabel} /> : 'no deals yet'} />
-        <Stat label="Profit" value={data.deals.length ? <span className={k.now.profit >= 0 ? 'text-pos' : 'text-neg'}>{inr0(k.now.profit)}</span> : '—'} sub={data.deals.length ? <Delta now={k.now.profit} prev={k.prev?.profit} label={prevLabel} /> : 'no deals yet'} />
-        <Stat label="Profit per ₹1 lakh" value={data.deals.length ? inr0(perLakh(k.now)) : '—'} sub={data.deals.length && k.prev ? <Delta now={perLakh(k.now)} prev={perLakh(k.prev)} label={prevLabel} /> : 'average margin'} />
+        <Stat label="Profit" value={data.deals.length ? <span className={k.now.profit >= 0 ? 'text-pos' : 'text-neg'}>{sar0(toSar(k.now.profit))}</span> : '—'} sub={data.deals.length ? <Delta now={k.now.profit} prev={k.prev?.profit} label={prevLabel} /> : 'no deals yet'} />
+        <Stat label="Profit per ₹1 lakh" value={data.deals.length ? sar0(perLakh(k.now)) : '—'} sub={data.deals.length && k.prev ? <Delta now={perLakh(k.now)} prev={perLakh(k.prev)} label={prevLabel} /> : 'average margin'} />
       </div>
 
       {data.deals.length ? (
@@ -95,7 +99,7 @@ export default function Dashboard() {
               <ColumnChart name="Rupees delivered" points={k.buckets.map((b) => ({ key: b.key, label: label(b.key), value: b.volume, detail: `${b.deals} deal${b.deals === 1 ? '' : 's'}` }))} format={inr0} />
             </Panel>
             <Panel title="Profit" sub={span === '30d' ? 'per day, after delivery charges' : span === '90d' ? 'per week, after delivery charges' : 'per month, after delivery charges'}>
-              <ColumnChart name="Profit" points={k.buckets.map((b) => ({ key: b.key, label: label(b.key), value: Math.round(b.profit), detail: b.volume ? `${inr0((b.profit / b.volume) * 100_000)} per lakh` : undefined }))} format={inr0} />
+              <ColumnChart name="Profit" points={k.buckets.map((b) => ({ key: b.key, label: label(b.key), value: Math.round(toSar(b.profit)), detail: b.volume ? `${sar0(toSar(b.profit / b.volume) * 100_000)} per lakh` : undefined }))} format={sar0} />
             </Panel>
           </div>
 
@@ -120,9 +124,9 @@ export default function Dashboard() {
             </Panel>
             <Panel title="Top customers" sub={`By profit, ${SPAN_LABEL[span].toLowerCase()}`}>
               <BarList
-                format={inr0}
+                format={sar0}
                 empty="No deals in this period"
-                rows={k.customers.slice(0, 6).map((c) => ({ key: c.id, label: <Link className="hover:text-accent" to={'/parties/' + c.id}>{c.name}</Link>, value: Math.round(c.profit), sub: `${c.deals} deal${c.deals === 1 ? '' : 's'} · ${inr0(c.volume)} delivered` }))}
+                rows={k.customers.slice(0, 6).map((c) => ({ key: c.id, label: <Link className="hover:text-accent" to={'/parties/' + c.id}>{c.name}</Link>, value: Math.round(toSar(c.profit)), sub: `${c.deals} deal${c.deals === 1 ? '' : 's'} · ${inr0(c.volume)} delivered` }))}
               />
             </Panel>
           </div>
