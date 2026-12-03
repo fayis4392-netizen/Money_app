@@ -268,15 +268,15 @@ function LedgerTable({ rows: allRows, totals, actions, receipts, capital, voided
   )
   const col3 = (r: Row) => (agent ? (r.inr != null ? (r.inrEstimated ? '≈ ' : '') + '₹' + r.inr.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '') : r.qty ? f3(r.qty) : '')
   const col4 = (r: Row) => (agent ? (r.sarEq != null ? f3(r.sarEq) : '') : r.rate ? f3(r.rate) : '')
-  const struck = (r: Row) => !r.reversal && voided.has(r.ref.id)
+  const struck = (r: Row) => !r.reversal && !!r.ref && voided.has(r.ref.id)
   const sub = (r: Row) => {
     const label = r.sub
     if (!label) return null
-    return r.ref.kind === 'deal' ? <Link className="text-accent" to={'/deals/' + r.ref.id}>{label}</Link> : <span>{label}</span>
+    return r.ref?.kind === 'deal' ? <Link className="text-accent" to={'/deals/' + r.ref.id}>{label}</Link> : <span>{label}</span>
   }
   const tags = (r: Row) => {
-    const rc = r.ref.kind === 'receipt' ? receipts.find((x) => x.id === r.ref.id) : undefined
-    const cap = r.ref.kind === 'capital' ? capital.find((x) => x.id === r.ref.id) : undefined
+    const rc = r.ref?.kind === 'receipt' ? receipts.find((x) => x.id === r.ref.id) : undefined
+    const cap = r.ref?.kind === 'capital' ? capital.find((x) => x.id === r.ref.id) : undefined
     const edits = rc?.edits ?? cap?.edits ?? []
     const hist = edits.map((e) => `${fdt(e.at)}: ${e.changes.join(', ')} — ${e.reason}`).join('\n')
     return (
