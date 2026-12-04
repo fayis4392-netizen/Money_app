@@ -1,23 +1,27 @@
-import { Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ArrowLeftRight, Banknote, HandCoins, Handshake, Plus, Send } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { VoidDialog } from '@/components/VoidDialog'
 import { useData } from '@/data/store'
 import { balances } from '@/domain/derive'
 import { dmy, drcr, fdt, money, rate } from '@/domain/format'
 import { achievedRates, isDirect, moveAmount, viaAgent } from '@/domain/transfers'
-import { TRANSFER_LABEL, type Currency, type Transfer, type TransferKind } from '@/domain/types'
+import { TRANSFER_HELP, TRANSFER_LABEL, type Currency, type Transfer, type TransferKind } from '@/domain/types'
 import { cn } from '@/lib/utils'
 import { Badge, Button, Card, CardHeader, Empty, Select } from '@/components/ui'
+import { ReceiptDialog } from '@/components/receipt/ReceiptDialog'
 import { TransferDialog } from '@/components/transfer/TransferDialog'
 import { EntryDialog } from '@/components/entry/EntryDialog'
 
+const ICON: Partial<Record<TransferKind, ReactNode>> = { send: <Send />, exchange: <ArrowLeftRight />, settle: <Handshake />, payout: <HandCoins /> }
+const TILES: TransferKind[] = ['send', 'exchange', 'settle', 'payout']
 const KINDS: TransferKind[] = ['send', 'exchange', 'settle', 'payout', 'move']
 
 export default function Transfers() {
   const data = useData()
   const [open, setOpen] = useState<{ kind: TransferKind; edit?: Transfer } | null>(null)
   const [entryOpen, setEntryOpen] = useState(false)
+  const [receiptOpen, setReceiptOpen] = useState(false)
   const [voiding, setVoiding] = useState<Transfer | null>(null)
   const [kind, setKind] = useState<TransferKind | ''>('')
   const bal = useMemo(() => balances(data), [data])
@@ -42,9 +46,21 @@ export default function Transfers() {
     <div className="grid gap-4">
       <p className="text-sm text-muted">Record each step as it happens, in any order and any amount. Ledgers and balances update from these entries.</p>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="primary" onClick={() => setEntryOpen(true)}><Plus /> New entry</Button>
-        <span className="text-sm text-muted">Cash received, sending to Dubai, exchange, settling, paying distributors, outside parties and expenses: pick who gives and who receives.</span>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+        <button onClick={() => setReceiptOpen(true)} className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3 text-left shadow-sm hover:border-accent hover:bg-accent-soft [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-accent">
+          <Banknote />
+          <span><span className="block text-sm font-bold">Cash received</span><span className="block text-xs text-muted max-sm:hidden">Customer → Saudi collector, SAR</span></span>
+        </button>
+        {TILES.map((k) => (
+          <button key={k} onClick={() => setOpen({ kind: k })} className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3 text-left shadow-sm hover:border-accent hover:bg-accent-soft [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-accent">
+            {ICON[k]}
+            <span><span className="block text-sm font-bold">{TRANSFER_LABEL[k]}</span><span className="block text-xs text-muted max-sm:hidden">{TRANSFER_HELP[k]}</span></span>
+          </button>
+        ))}
+        <button onClick={() => setEntryOpen(true)} className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3 text-left shadow-sm hover:border-accent hover:bg-accent-soft [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-accent">
+          <Plus />
+          <span><span className="block text-sm font-bold">Other entry</span><span className="block text-xs text-muted max-sm:hidden">Outside party, expense, or pick who gives and who receives</span></span>
+        </button>
       </div>
 
       <Card>
@@ -101,10 +117,11 @@ export default function Transfers() {
             ))}
           </ul>
         ) : (
-          <Empty>No entries yet. Use New entry as money moves.</Empty>
+          <Empty>No entries yet. Use the buttons above as money moves.</Empty>
         )}
       </Card>
 
+      <ReceiptDialog open={receiptOpen} onClose={() => setReceiptOpen(false)} />
       <EntryDialog open={entryOpen} onClose={() => setEntryOpen(false)} />
       <TransferDialog open={!!open} kind={open?.kind ?? 'send'} edit={open?.edit} onClose={() => setOpen(null)} />
       <VoidDialog target={voiding && { kind: 'transfer', id: voiding.id }} no={voiding?.no} onClose={() => setVoiding(null)} />
