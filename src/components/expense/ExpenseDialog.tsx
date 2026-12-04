@@ -21,13 +21,14 @@ export function ExpenseDialog({ open, edit, paidById, category, onClose }: { ope
   )
 }
 
-function ExpenseForm({ edit, paidById, category, onDone }: { edit?: Expense; paidById?: string; category?: string; onDone: () => void }) {
+/** `fixed`: who paid was already picked (the New entry form), so that box is hidden. */
+export function ExpenseForm({ edit, paidById, category, fixed, onDone }: { edit?: Expense; paidById?: string; category?: string; fixed?: boolean; onDone: () => void }) {
   const data = useData()
   const payers = data.parties.filter((p) => p.active && p.type !== 'saudi_customer')
   const curOf = (id: string) => OPENING_CURRENCY[data.parties.find((p) => p.id === id)?.type ?? 'operator']
   const charge = !edit && category === DISTRIBUTOR_CHARGE
   // a new expense never guesses who paid: "Choose" until someone is picked, so nothing lands on the wrong ledger
-  const first = edit?.paidById ?? ''
+  const first = edit?.paidById ?? (fixed ? paidById ?? '' : '')
   // the ledger it was opened from (or distributors, for a day's charge) are listed first
   payers.sort((a, b) => Number(b.id === paidById || (charge && b.type === 'distributor')) - Number(a.id === paidById || (charge && a.type === 'distributor')))
   const [f, setF] = useState({
@@ -60,7 +61,7 @@ function ExpenseForm({ edit, paidById, category, onDone }: { edit?: Expense; pai
       }}
     >
       <Field label="Date"><Input type="date" value={f.date} onChange={set('date')} required /></Field>
-      <Field label="Paid by">
+      {!fixed && <Field label="Paid by">
         <Select
           value={f.paidById}
           onChange={(e) => {
@@ -74,7 +75,7 @@ function ExpenseForm({ edit, paidById, category, onDone }: { edit?: Expense; pai
           <option value="">Choose who paid…</option>
           {payers.map((p) => <option key={p.id} value={p.id}>{p.name} · {PARTY_TYPE_LABEL[p.type]}</option>)}
         </Select>
-      </Field>
+      </Field>}
       <Field label="Amount"><Input type="number" step="any" min={0} inputMode="decimal" value={f.amount} onChange={set('amount')} required autoFocus /></Field>
       <Field label="Currency"><Select value={f.currency} onChange={set('currency')}><option>SAR</option><option>AED</option><option value="INR">INR (₹)</option></Select></Field>
       <Field label="Category" className="col-span-2" hint="Pick one or type a new one">

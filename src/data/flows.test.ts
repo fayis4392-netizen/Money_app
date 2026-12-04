@@ -8,6 +8,7 @@ import { balances, partyStatement } from '@/domain/derive'
 import { achievedRates, actualProfit, viaAgent } from '@/domain/transfers'
 import { expenseTotals } from '@/domain/expenses'
 import { DISTRIBUTOR_CHARGE } from '@/domain/types'
+import { entryKind, TO_EXCHANGE, TO_EXPENSE } from '@/domain/entry'
 
 const rayees = () => getState().parties.find((p) => p.name === 'Rayees')!
 
@@ -338,5 +339,63 @@ describe('sample books', () => {
     expect(Math.abs(b1.difference)).toBeLessThan(1)
     expect(b1.taken).toBe(left)
     expect(after.balance).toBeCloseTo(b1.booksProfit + b1.capital + b1.openings, 0)
+  })
+
+  it('an outside party: SAR given and taken back shows on both ledgers, profit and books unchanged', () => {
+    const s0 = getState()
+    const faisal = s0.parties.find((p) => p.type === 'saudi_collector')!
+    const before = booksCheck(s0), held = balances(s0)[faisal.id].SAR
+    const out = saveParty({ type: 'outside', name: 'Ashraf (outside)', phone: '', active: true })
+    const t = addTransfer({ kind: 'move', date: '2026-11-20', fromId: faisal.id, toId: out.id, currency: 'SAR', amount: 1000, note: 'loan' })
+    expect(t.sar).toBe(1000)
+    let b = balances(getState())
+    expect(b[faisal.id].SAR).toBeCloseTo(held - 1000, 3)
+    expect(b[out.id].SAR).toBe(1000) // he owes you (Dr)
+    const line = partyStatement(getState(), out.id, 'SAR').rows.at(-1)!
+    expect(line).toMatchObject({ particulars: 'Received from ' + faisal.name, amount: 1000 })
+    const after = booksCheck(getState())
+    expect(after.difference).toBeCloseTo(before.difference, 2)
+    expect(after.booksProfit).toBeCloseTo(before.booksProfit, 2)
+    // he gives 400 back; then an edit and a void, like any other entry
+    const back = addTransfer({ kind: 'move', date: '2026-11-21', fromId: out.id, toId: faisal.id, currency: 'SAR', amount: 400 })
+    expect(balances(getState())[out.id].SAR).toBe(600)
+    editTransfer(back.id, { fromId: out.id, toId: faisal.id, currency: 'SAR', amount: 500, date: '2026-11-21', note: '' }, 'typo')
+    expect(balances(getState())[out.id].SAR).toBe(500)
+    voidTransfer(back.id, 'not paid')
+    b = balances(getState())
+    expect(b[out.id].SAR).toBe(1000)
+    expect(b[faisal.id].SAR).toBeCloseTo(held - 1000, 3)
+  })
+
+  it('outside party rules: the collector must hold it, one side must be outside, no customers', () => {
+    const s0 = getState()
+    const faisal = s0.parties.find((p) => p.type === 'saudi_collector')!
+    const dubai = s0.parties.find((p) => p.type === 'dubai_collector')!
+    const out = saveParty({ type: 'outside', name: 'Someone', phone: '', active: true })
+    expect(() => addTransfer({ kind: 'move', date: '2026-11-20', fromId: faisal.id, toId: out.id, currency: 'SAR', amount: 99999999 })).toThrow(/holds only SAR/)
+    expect(() => addTransfer({ kind: 'move', date: '2026-11-20', fromId: faisal.id, toId: dubai.id, currency: 'SAR', amount: 10 })).toThrow(/outside party/)
+    expect(() => addTransfer({ kind: 'move', date: '2026-11-20', fromId: rayees().id, toId: out.id, currency: 'SAR', amount: 10 })).toThrow(/customer/)
+    expect(() => addTransfer({ kind: 'move', date: '2026-11-20', fromId: faisal.id, toId: out.id, currency: 'INR', amount: 10 })).toThrow(/keeps SAR/)
+    // an outside party may give before receiving: then you owe them (Cr)
+    addTransfer({ kind: 'move', date: '2026-11-20', fromId: out.id, toId: faisal.id, currency: 'SAR', amount: 50 })
+    expect(balances(getState())[out.id].SAR).toBe(-50)
+  })
+
+  it('New entry picks the kind from who gives and who receives', () => {
+    const t = (type: string, id = type) => ({ id, type }) as Parameters<typeof entryKind>[0] & object
+    expect(entryKind(t('saudi_customer'), t('saudi_collector'))).toBe('receipt')
+    expect(entryKind(t('saudi_collector'), t('dubai_collector'))).toBe('send')
+    expect(entryKind(t('dubai_collector'), TO_EXCHANGE)).toBe('exchange')
+    expect(entryKind(t('dubai_collector'), t('dubai_agent'))).toBe('settle')
+    expect(entryKind(t('dubai_agent'), t('distributor'))).toBe('payout')
+    expect(entryKind(t('dubai_collector'), t('distributor'))).toBe('direct')
+    expect(entryKind(t('saudi_collector'), t('outside'))).toBe('move')
+    expect(entryKind(t('outside'), t('distributor'))).toBe('move')
+    expect(entryKind(t('distributor'), TO_EXPENSE)).toBe('expense')
+    expect(entryKind(t('saudi_customer'), TO_EXPENSE)).toBeUndefined()
+    expect(entryKind(t('saudi_customer'), t('outside'))).toBeUndefined()
+    expect(entryKind(t('distributor'), t('saudi_customer'))).toBeUndefined()
+    expect(entryKind(t('saudi_collector'), TO_EXCHANGE)).toBeUndefined()
+    expect(entryKind(t('outside', 'a'), t('outside', 'a'))).toBeUndefined()
   })
 })

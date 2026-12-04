@@ -21,6 +21,7 @@ export type PartyType =
   | 'dubai_agent'
   | 'distributor'
   | 'operator'
+  | 'outside'
 
 export const PARTY_TYPES: PartyType[] = [
   'saudi_customer',
@@ -29,6 +30,7 @@ export const PARTY_TYPES: PartyType[] = [
   'dubai_agent',
   'distributor',
   'operator',
+  'outside',
 ]
 
 export const PARTY_TYPE_LABEL: Record<PartyType, string> = {
@@ -38,6 +40,7 @@ export const PARTY_TYPE_LABEL: Record<PartyType, string> = {
   dubai_agent: 'Dubai Agent',
   distributor: 'Indian Distributor',
   operator: 'Operator Cash',
+  outside: 'Outside Party',
 }
 
 /** Currency a party's opening balance is kept in. */
@@ -48,6 +51,7 @@ export const OPENING_CURRENCY: Record<PartyType, Currency> = {
   dubai_agent: 'AED',
   distributor: 'INR',
   operator: 'INR',
+  outside: 'SAR',
 }
 
 export interface Region {
@@ -193,13 +197,14 @@ export interface PartyEdit {
  *  settle    Dubai collector hands AED to the Dubai agent, who owes ₹ at their AED-per-₹1,000 rate
  *  payout    Dubai agent pays ₹ to an Indian distributor
  */
-export type TransferKind = 'send' | 'exchange' | 'settle' | 'payout'
+export type TransferKind = 'send' | 'exchange' | 'settle' | 'payout' | 'move'
 
 export const TRANSFER_LABEL: Record<TransferKind, string> = {
   send: 'Send SAR to Dubai',
   exchange: 'Exchange SAR → AED',
   settle: 'Settle with Dubai agent',
   payout: 'Dubai agent pays distributor',
+  move: 'Outside party',
 }
 
 /** One line on what each transfer step means, shown on the forms. */
@@ -208,6 +213,7 @@ export const TRANSFER_HELP: Record<TransferKind, string> = {
   exchange: 'The Dubai collector changes SAR into AED.',
   settle: 'The Dubai collector hands AED to the Dubai agent, who keeps it for you.',
   payout: "The Dubai agent pays ₹ to a distributor; it comes off your AED at the agent's rate.",
+  move: 'Money given to, or received from, a person outside the chain. Their ledger shows what they owe you (Dr) or you owe them (Cr).',
 }
 
 export interface Transfer {
@@ -222,6 +228,8 @@ export interface Transfer {
   sar?: number // send, exchange
   aed?: number // exchange (result), settle, payout (AED it cost)
   inr?: number // payout
+  /** move: the currency moved (the amount is in sar / aed / inr to match) */
+  currency?: Currency
   rate?: number // exchange: SAR per AED · payout: agent's AED per ₹1,000
   marketRate?: number // payout: market AED per ₹1,000, to see the agent's margin
   note: string

@@ -1,9 +1,11 @@
-import { ArrowLeftRight, FileDown, Scale, MessageCircle, FileSpreadsheet, HandCoins, Handshake, Landmark, Plus, Send } from 'lucide-react'
+import { ArrowLeftRight, FileDown, Scale, MessageCircle, FileSpreadsheet, Landmark, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { cancelDeal, setNarration, voidAdjustment, voidExpense } from '@/data/actions'
 import { AdjustmentDialog } from '@/components/party/AdjustmentDialog'
+import { EntryDialog } from '@/components/entry/EntryDialog'
+import { getStickyDefaults } from '@/lib/stickyDefaults'
 import { VoidDialog } from '@/components/VoidDialog'
 import { TransferDialog } from '@/components/transfer/TransferDialog'
 import { CapitalDialog } from '@/pages/Capital'
@@ -36,6 +38,8 @@ export default function PartyLedger() {
   const [transfer, setTransfer] = useState<{ kind: TransferKind; edit?: Transfer; preset?: { fromId?: string; toId?: string } } | null>(null)
   const [voidingTr, setVoidingTr] = useState<Transfer | null>(null)
   const [capital, setCapital] = useState(false)
+  // New entry opens with this party filled in: as the receiver for a distributor, otherwise as the giver
+  const [entry, setEntry] = useState<{ fromId?: string; toId?: string } | null>(null)
   const [voidingExp, setVoidingExp] = useState<Expense | null>(null)
   const [adjust, setAdjust] = useState<{ edit?: CapitalEntry } | null>(null)
   const [voidingAdj, setVoidingAdj] = useState<CapitalEntry | null>(null)
@@ -55,6 +59,14 @@ export default function PartyLedger() {
 
   if (!p) return <Card><Empty>Party not found. <Link className="text-accent" to="/parties">Back to parties</Link></Empty></Card>
 
+  const entryPreset = () => {
+    if (p.type === 'distributor') return { toId: p.id }
+    if (p.type !== 'saudi_customer') return { fromId: p.id }
+    // a customer's usual entry is cash received: suggest the collector used last
+    const collectors = data.parties.filter((x) => x.type === 'saudi_collector' && x.active)
+    const last = getStickyDefaults().collectorId
+    return { fromId: p.id, toId: collectors.find((c) => c.id === last)?.id ?? collectors[0]?.id }
+  }
   const rowActions = (r: Row) => {
     if (r.carriedForward || r.reversal) return null
     if (r.opening) return <Button size="sm" onClick={() => setEditParty(true)}>Edit</Button>
@@ -128,35 +140,10 @@ export default function PartyLedger() {
         {(range.from || range.to) && <Button variant="ghost" onClick={() => setRange({ from: '', to: '' })}>Clear dates</Button>}
         <span className="flex-1" />
         <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
-          {p.type === 'saudi_customer' && (
-            <>
-              <Button onClick={() => newDeal({ customerId: p.id })}><Plus /> New deal</Button>
-              <Button variant="primary" onClick={() => setReceipt({})}><Plus /> Cash received</Button>
-            </>
-          )}
-          {p.type === 'saudi_collector' && (
-            <>
-              <Button onClick={() => setReceipt({})}><Plus /> Cash received from customer</Button>
-              <Button variant="primary" onClick={() => setTransfer({ kind: 'send', preset: { fromId: p.id } })}><Send /> Send SAR to Dubai</Button>
-            </>
-          )}
-          {p.type === 'dubai_collector' && (
-            <>
-              <Button variant="primary" onClick={() => setTransfer({ kind: 'exchange', preset: { fromId: p.id } })}><ArrowLeftRight /> Exchange SAR → AED</Button>
-              <Button variant="primary" onClick={() => setTransfer({ kind: 'settle', preset: { fromId: p.id } })}><Handshake /> Settle with agent</Button>
-              <Button onClick={() => setTransfer({ kind: 'payout', preset: { fromId: p.id } })}><HandCoins /> Pay to distributor</Button>
-            </>
-          )}
-          {p.type === 'dubai_agent' && (
-            <>
-              <Button variant="primary" onClick={() => setTransfer({ kind: 'settle', preset: { toId: p.id } })}><Handshake /> Receive AED (settle)</Button>
-              <Button variant="primary" onClick={() => setTransfer({ kind: 'payout', preset: { fromId: p.id } })}><HandCoins /> Pay distributor</Button>
-            </>
-          )}
-          {p.type === 'distributor' && <Button variant="primary" onClick={() => setTransfer({ kind: 'payout', preset: { toId: p.id } })}><HandCoins /> Received from Dubai agent</Button>}
-          {p.type === 'operator' && <Button variant="primary" onClick={() => setCapital(true)}><Landmark /> Capital entry</Button>}
+          {p.type === 'saudi_customer' && <Button onClick={() => newDeal({ customerId: p.id })}><Plus /> New deal</Button>}
+          <Button variant="primary" onClick={() => setEntry(entryPreset())}><ArrowLeftRight /> New entry</Button>
+          {p.type === 'operator' && <Button onClick={() => setCapital(true)}><Landmark /> Capital entry</Button>}
           {p.type === 'distributor' && <Button onClick={() => setExpense({ category: DISTRIBUTOR_CHARGE })}><Plus /> Day's charge</Button>}
-          {p.type !== 'saudi_customer' && <Button onClick={() => setExpense({})}><Plus /> Expense</Button>}
           {p.type !== 'saudi_customer' && p.type !== 'operator' && <Button onClick={() => setAdjust({})}><Scale /> Balance adjustment</Button>}
         </div>
       </div>
@@ -208,6 +195,7 @@ export default function PartyLedger() {
       />
       <TransferDialog open={!!transfer} kind={transfer?.kind ?? 'send'} edit={transfer?.edit} preset={transfer?.preset} onClose={() => setTransfer(null)} />
       <VoidDialog target={voidingTr && { kind: 'transfer', id: voidingTr.id }} no={voidingTr?.no} onClose={() => setVoidingTr(null)} />
+      <EntryDialog open={!!entry} preset={entry ?? undefined} onClose={() => setEntry(null)} />
       <CapitalDialog open={capital} partyId={p.id} onClose={() => setCapital(false)} />
       <ExpenseDialog open={!!expense} edit={expense?.edit} paidById={p.id} category={expense?.category} onClose={() => setExpense(null)} />
       <ReasonDialog open={!!voidingExp} title={`Void ${voidingExp?.no ?? ''}`} message="The expense stays on the ledger, struck out, with a reversing line." confirm="Void expense" danger onClose={() => setVoidingExp(null)} onConfirm={(r) => attempt(() => voidExpense(voidingExp!.id, r), 'Expense voided')} />

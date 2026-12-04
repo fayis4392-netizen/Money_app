@@ -8,13 +8,14 @@ import { aedFor, isDirect } from '@/domain/transfers'
 import { TRANSFER_HELP, TRANSFER_LABEL, type Currency, type PartyType, type Transfer, type TransferKind } from '@/domain/types'
 import { attempt, cn } from '@/lib/utils'
 import { Button, Dialog, Field, Input, Select } from '@/components/ui'
+import { MoveForm } from '@/components/entry/EntryDialog'
 
-const FROM: Record<TransferKind, [PartyType, string]> = { send: ['saudi_collector', 'From (Saudi collector)'], exchange: ['dubai_collector', 'Dubai collector'], settle: ['dubai_collector', 'From (Dubai collector)'], payout: ['dubai_agent', 'Dubai agent'] }
+const FROM: Record<TransferKind, [PartyType, string]> = { send: ['saudi_collector', 'From (Saudi collector)'], exchange: ['dubai_collector', 'Dubai collector'], settle: ['dubai_collector', 'From (Dubai collector)'], payout: ['dubai_agent', 'Dubai agent'], move: ['outside', 'From'] }
 const TO: Partial<Record<TransferKind, [PartyType, string]>> = { send: ['dubai_collector', 'To (Dubai collector)'], settle: ['dubai_agent', 'To (Dubai agent)'], payout: ['distributor', 'Distributor'] }
 /** currency the sender holds and gives up */
-const OUT_CUR: Record<TransferKind, Currency> = { send: 'SAR', exchange: 'SAR', settle: 'AED', payout: 'AED' }
+const OUT_CUR: Record<TransferKind, Currency> = { send: 'SAR', exchange: 'SAR', settle: 'AED', payout: 'AED', move: 'SAR' }
 /** currency the amount box is typed in */
-const AMOUNT_CUR: Record<TransferKind, Currency> = { send: 'SAR', exchange: 'SAR', settle: 'AED', payout: 'INR' }
+const AMOUNT_CUR: Record<TransferKind, Currency> = { send: 'SAR', exchange: 'SAR', settle: 'AED', payout: 'INR', move: 'SAR' }
 
 /** One of the four transfer forms. `preset` fills in who it's from / to, e.g. when opened from a ledger. */
 export function TransferDialog({ open, kind, edit, preset, onClose }: { open: boolean; kind: TransferKind; edit?: Transfer; preset?: { fromId?: string; toId?: string }; onClose: () => void }) {
@@ -27,12 +28,14 @@ export function TransferDialog({ open, kind, edit, preset, onClose }: { open: bo
       title={(edit ? `Edit ${edit.no} · ` : '') + (direct ? 'Pay distributor directly' : TRANSFER_LABEL[kind])}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="transfer-form">{edit ? 'Save changes' : 'Save'}</Button></>}
     >
-      {open && <TransferForm key={kind + (edit?.id ?? '') + (preset?.fromId ?? '') + (preset?.toId ?? '')} kind={kind} edit={edit} preset={preset} onDone={onClose} />}
+      {open && kind === 'move' && <MoveForm key={edit?.id ?? 'move'} fromId={edit?.fromId ?? preset?.fromId ?? ''} toId={edit?.toId ?? preset?.toId ?? ''} edit={edit} onDone={onClose} />}
+      {open && kind !== 'move' && <TransferForm key={kind + (edit?.id ?? '') + (preset?.fromId ?? '') + (preset?.toId ?? '')} kind={kind} edit={edit} preset={preset} onDone={onClose} />}
     </Dialog>
   )
 }
 
-function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit?: Transfer; preset?: { fromId?: string; toId?: string }; onDone: () => void }) {
+/** `fixed`: who it's from / to was already picked (the New entry form), so those boxes are hidden. */
+export function TransferForm({ kind, edit, preset, fixed, onDone }: { kind: TransferKind; edit?: Transfer; preset?: { fromId?: string; toId?: string }; fixed?: boolean; onDone: () => void }) {
   const data = useData()
   const bal = balances(data)
   const of = (t: PartyType) => data.parties.filter((p) => p.type === t && p.active)
@@ -88,15 +91,15 @@ function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit
         if (edit ? attempt(() => editTransfer(edit.id, input, f.reason), 'Entry updated · change logged') : attempt(() => addTransfer(input), (direct ? 'Direct payment to distributor' : TRANSFER_LABEL[kind]) + ' recorded')) onDone()
       }}
     >
-      <p className="col-span-2 text-sm text-muted">{direct ? 'The Dubai collector pays ₹ to a distributor himself, without the Dubai agent. It comes off the AED he holds, so exchange SAR to AED first.' : TRANSFER_HELP[kind]}</p>
+      {!fixed && <p className="col-span-2 text-sm text-muted">{direct ? 'The Dubai collector pays ₹ to a distributor himself, without the Dubai agent. It comes off the AED he holds, so exchange SAR to AED first.' : TRANSFER_HELP[kind]}</p>}
       <Field label="Date"><Input type="date" value={f.date} onChange={set('date')} required /></Field>
-      <Field label={direct ? 'Dubai collector' : FROM[kind][1]}>
+      {!fixed && <Field label={direct ? 'Dubai collector' : FROM[kind][1]}>
         <Select value={f.fromId} onChange={(e) => setF({ ...f, fromId: e.target.value, amount: edit ? f.amount : suggest(e.target.value, f.toId) })} required>
           <option value="">Choose</option>
           {froms.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
-      </Field>
-      {TO[kind] && (
+      </Field>}
+      {TO[kind] && !fixed && (
         <Field label={TO[kind]![1]} className="col-span-2 sm:col-span-1">
           <Select value={f.toId} onChange={(e) => setF({ ...f, toId: e.target.value, amount: edit || kind !== 'payout' ? f.amount : suggest(f.fromId, e.target.value) })} required>
             <option value="">Choose</option>
@@ -106,7 +109,7 @@ function TransferForm({ kind, edit, preset, onDone }: { kind: TransferKind; edit
       )}
       <Field
         label={`${cur === 'INR' ? '₹' : cur} amount`}
-        className={TO[kind] ? 'col-span-2 sm:col-span-1' : ''}
+        className={TO[kind] && !fixed ? 'col-span-2 sm:col-span-1' : ''}
         hint={f.fromId ? `${data.parties.find((p) => p.id === f.fromId)?.name} holds ${OUT_CUR[kind]} ${f3(Math.max(0, held(f.fromId)))}${kind === 'payout' && r > 0 ? ` (≈ ${money((Math.max(0, held(f.fromId)) * 1000) / r, 'INR')} at this rate)` : ''}` : undefined}
       >
         <Input type="number" step="any" min={0} inputMode="decimal" value={f.amount} onChange={set('amount')} required autoFocus />

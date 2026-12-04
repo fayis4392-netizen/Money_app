@@ -2,10 +2,11 @@ import { voidPlan, voidReceipt, voidTransfer, UserError } from '@/data/actions'
 import { useData } from '@/data/store'
 import { dmy, money } from '@/domain/format'
 import { TRANSFER_LABEL, type Transfer } from '@/domain/types'
+import { moveAmount } from '@/domain/transfers'
 import { attempt } from '@/lib/utils'
 import { ReasonDialog } from '@/components/ui'
 
-const amountOf = (t: Transfer) => (t.kind === 'send' || t.kind === 'exchange' ? money(t.sar, 'SAR') : t.kind === 'settle' ? money(t.aed, 'AED') : money(t.inr, 'INR'))
+const amountOf = (t: Transfer) => (t.kind === 'move' ? money(moveAmount(t), t.currency ?? 'SAR') : t.kind === 'send' || t.kind === 'exchange' ? money(t.sar, 'SAR') : t.kind === 'settle' ? money(t.aed, 'AED') : money(t.inr, 'INR'))
 
 function planFor(target: { kind: 'receipt' | 'transfer'; id: string } | null): { deps: Transfer[]; error?: string } {
   if (!target) return { deps: [] }

@@ -1,4 +1,4 @@
-import { Wallet, ChartColumn, TrendingUp, FileUser, Ellipsis, Landmark, LayoutDashboard, Menu, Plus, ReceiptText, Scale, Settings, Truck, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Wallet, ChartColumn, TrendingUp, FileUser, Ellipsis, Landmark, LayoutDashboard, Menu, Plus, ReceiptText, Scale, Settings, Truck, Users, type LucideIcon } from 'lucide-react'
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { getState, hasUnsaved, useAppState, useSyncStatus, type SyncStatus } from '@/data/store'
@@ -10,6 +10,7 @@ import { rate } from '@/domain/format'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui'
 import { RatesDialog } from './RatesDialog'
+import { EntryDialog } from '@/components/entry/EntryDialog'
 import { useDealDialog } from '@/components/deal/context'
 
 interface NavItem {
@@ -46,6 +47,7 @@ export function AppShell() {
   const { pathname } = useLocation()
   const [menu, setMenu] = useState(false)
   const [rates, setRates] = useState(false)
+  const [entry, setEntry] = useState(false)
   const quote = useAppState((s) => s.settings.dubaiQuote)
   const { newDeal } = useDealDialog()
   useEffect(() => {
@@ -96,6 +98,10 @@ export function AppShell() {
             <span className="text-muted max-sm:hidden">Dubai</span>
             <b className="tabular-nums">{rate(quote)}</b>
           </Button>
+          <Button className="max-sm:size-9 max-sm:p-0" title="New entry: money moving between parties" onClick={() => setEntry(true)}>
+            <ArrowLeftRight />
+            <span className="max-sm:hidden">New entry</span>
+          </Button>
           <Button variant="primary" className="max-sm:size-9 max-sm:p-0" title="New deal" onClick={() => newDeal()}>
             <Plus />
             <span className="max-sm:hidden">New deal</span>
@@ -124,6 +130,7 @@ export function AppShell() {
       </nav>
 
       <RatesDialog open={rates} onClose={() => setRates(false)} />
+      <EntryDialog open={entry} onClose={() => setEntry(false)} />
     </div>
   )
 }

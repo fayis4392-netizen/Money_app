@@ -18,6 +18,7 @@ const TAB_LABEL: Record<PartyType, string> = {
   dubai_agent: 'Dubai Agents',
   distributor: 'Distributors',
   operator: 'Operator Cash',
+  outside: 'Outside Parties',
 }
 
 export default function Parties() {

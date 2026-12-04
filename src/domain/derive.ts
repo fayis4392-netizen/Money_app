@@ -1,7 +1,7 @@
 import type { AppData } from '@/data/store'
 import { buildStatement, type LedgerLine } from './ledger'
 import { round2, round3 } from './pricing'
-import { achievedRates, isDirect, viaAgent } from './transfers'
+import { achievedRates, isDirect, moveAmount, viaAgent } from './transfers'
 
 import { OPENING_CURRENCY, type Currency, type Deal } from './types'
 
@@ -97,6 +97,11 @@ export function deriveLines(d: AppData): PartyLine[] {
       if (t.kind === 'settle') {
         x({ partyId: t.fromId, currency: 'AED', particulars: 'Handed to ' + name(t.toId), amount: -sign * t.aed! })
         x({ partyId: t.toId!, currency: 'AED', particulars: 'Received from ' + name(t.fromId), amount: sign * t.aed!, inr: rev ? undefined : round2((t.aed! * 1000) / agentQuote), inrEstimated: true, sarEq: rev ? undefined : round3(t.aed! / aedPerSar) })
+      }
+      if (t.kind === 'move') {
+        const cur = t.currency ?? 'SAR', amt = moveAmount(t)
+        x({ partyId: t.fromId, currency: cur, particulars: 'Given to ' + name(t.toId), amount: -sign * amt })
+        x({ partyId: t.toId!, currency: cur, particulars: 'Received from ' + name(t.fromId), amount: sign * amt })
       }
       if (t.kind === 'payout') {
         const direct = isDirect(t, d.parties)

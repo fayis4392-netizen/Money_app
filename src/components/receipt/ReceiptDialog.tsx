@@ -25,7 +25,8 @@ export function ReceiptDialog({ open, customer, collectorId, edit, onClose }: { 
   )
 }
 
-function ReceiptForm({ customer, collectorId, edit, onDone }: { customer?: Party; collectorId?: string; edit?: Receipt; onDone: () => void }) {
+/** `fixed`: the collector was already picked (the New entry form), so that box is hidden. */
+export function ReceiptForm({ customer, collectorId, edit, fixed, onDone }: { customer?: Party; collectorId?: string; edit?: Receipt; fixed?: boolean; onDone: () => void }) {
   const data = useData()
   const customers = data.parties.filter((x) => x.type === 'saudi_customer' && x.active).sort((a, b) => a.name.localeCompare(b.name))
   const collectors = data.parties.filter((x) => x.type === 'saudi_collector' && x.active)
@@ -74,13 +75,13 @@ function ReceiptForm({ customer, collectorId, edit, onDone }: { customer?: Party
       )}
       <Field label="Date"><Input type="date" value={f.date} onChange={set('date')} required /></Field>
       <Field label="Amount (SAR)"><Input type="number" step="any" min={0} inputMode="decimal" value={f.amount} onChange={set('amount')} required autoFocus={!!customer} /></Field>
-      <Field label="Received by">
+      {!fixed && <Field label="Received by">
         <Select value={f.collectorId} onChange={set('collectorId')} required>
           <option value="">{collectors.length ? 'Choose' : 'Add a Saudi collector first'}</option>
           {collectors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
-      </Field>
-      <Field label="Particulars"><Input value={f.narration} onChange={set('narration')} placeholder={data.settings.receiptNarration} /></Field>
+      </Field>}
+      <Field label="Particulars" className={fixed ? 'col-span-2' : undefined}><Input value={f.narration} onChange={set('narration')} placeholder={data.settings.receiptNarration} /></Field>
       <Field className="col-span-2" label="Note"><Input value={f.note} onChange={set('note')} placeholder="optional" /></Field>
       {edit && <Field className="col-span-2" label="Reason for change"><Input value={f.reason} onChange={set('reason')} required placeholder="Kept in the edit history" /></Field>}
     </form>

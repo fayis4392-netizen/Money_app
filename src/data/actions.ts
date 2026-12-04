@@ -5,6 +5,7 @@ import { getState, setState, type AppData } from './store'
 import { balances, canCorrect } from '@/domain/derive'
 import { dmy, drcr, f3, todayStr } from '@/domain/format'
 import type { Currency } from '@/domain/types'
+import { moveAmount, outCur } from '@/domain/transfers'
 
 export class UserError extends Error {}
 
@@ -24,7 +25,7 @@ const checkSize = (amount: number, cur: Currency) => {
   if (amount > BIG[cur]) sure(`${cur} ${amount.toLocaleString('en-IN')} is a very large amount. Is it right (no extra zero)?`)
 }
 /** Currencies each kind of party normally holds. */
-export const HOLDS: Record<PartyType, Currency[]> = { saudi_customer: ['SAR'], saudi_collector: ['SAR'], dubai_collector: ['SAR', 'AED'], dubai_agent: ['AED'], distributor: ['INR'], operator: ['SAR', 'AED', 'INR'] }
+export const HOLDS: Record<PartyType, Currency[]> = { saudi_customer: ['SAR'], saudi_collector: ['SAR'], dubai_collector: ['SAR', 'AED'], dubai_agent: ['AED'], distributor: ['INR'], operator: ['SAR', 'AED', 'INR'], outside: ['SAR', 'AED', 'INR'] }
 
 function check<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input)
@@ -335,7 +336,6 @@ export function voidReceipt(id: string, reason: string, withDependents = false) 
 
 /** Collectors can only pass on what they hold, so these must not go below zero. */
 const MUST_HOLD: Partial<Record<PartyType, Currency[]>> = { saudi_collector: ['SAR'], dubai_collector: ['SAR', 'AED'] }
-const OUT_CUR: Record<TransferKind, Currency> = { send: 'SAR', exchange: 'SAR', settle: 'AED', payout: 'AED' }
 
 /** Holders a change would push below zero (or further below, if they already were). */
 function shortfalls(before: AppData, after: AppData) {
@@ -351,7 +351,7 @@ function shortfalls(before: AppData, after: AppData) {
 
 /** Later entries that took the money out, newest first: what a rollback would undo for this holder. */
 const outgoing = (s: AppData, partyId: string, cur: Currency) =>
-  s.transfers.filter((t) => !t.voided && t.fromId === partyId && OUT_CUR[t.kind] === cur).sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
+  s.transfers.filter((t) => !t.voided && t.fromId === partyId && outCur(t) === cur).sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
 
 const shortMsg = (x: ReturnType<typeof shortfalls>[number], s: AppData, sender?: string) => {
   if (x.partyId === sender) return `${pname(x.partyId)} doesn't hold that much: this would leave them at ${x.cur} ${drcr(x.now)}`
@@ -430,12 +430,14 @@ const KIND_PARTIES: Record<TransferKind, [PartyType, PartyType | null]> = {
   exchange: ['dubai_collector', null],
   settle: ['dubai_collector', 'dubai_agent'],
   payout: ['dubai_agent', 'distributor'],
+  move: ['outside', null], // checked on its own: either side can be the outside party
 }
-const FROM_LABEL: Record<TransferKind, string> = { send: 'the Saudi collector', exchange: 'the Dubai collector', settle: 'the Dubai collector', payout: 'the Dubai agent' }
-const TO_LABEL: Record<TransferKind, string> = { send: 'the Dubai collector', exchange: '', settle: 'the Dubai agent', payout: 'the distributor' }
+const FROM_LABEL: Record<TransferKind, string> = { send: 'the Saudi collector', exchange: 'the Dubai collector', settle: 'the Dubai collector', payout: 'the Dubai agent', move: 'who gives the money' }
+const TO_LABEL: Record<TransferKind, string> = { send: 'the Dubai collector', exchange: '', settle: 'the Dubai agent', payout: 'the distributor', move: 'who receives it' }
 
 const transferSchema = z.object({
-  kind: z.enum(['send', 'exchange', 'settle', 'payout']),
+  kind: z.enum(['send', 'exchange', 'settle', 'payout', 'move']),
+  currency: z.enum(['SAR', 'AED', 'INR']).optional(),
   date: day(),
   fromId: z.string().min(1, 'Choose who it comes from'),
   toId: z.string().optional(),
@@ -451,6 +453,7 @@ const transferSchema = z.object({
 type TransferFields = Omit<Transfer, 'id' | 'no' | 'edits' | 'createdAt' | 'voided'>
 function transferFields(input: unknown): TransferFields {
   const v = check(transferSchema, input)
+  if (v.kind === 'move') return moveFields(v)
   const [fromType, toType] = KIND_PARTIES[v.kind]
   // a distributor can also be paid straight from a Dubai collector's AED
   const fromOk = party(v.fromId)?.type === fromType || (v.kind === 'payout' && party(v.fromId)?.type === 'dubai_collector')
@@ -478,18 +481,34 @@ function transferFields(input: unknown): TransferFields {
   }
 }
 
+/** Money given to, or taken back from, a person outside the chain: one side must be an outside party. */
+function moveFields(v: z.infer<typeof transferSchema>): TransferFields {
+  const from = party(v.fromId) ?? fail('Choose who gives the money')
+  const to = party(v.toId) ?? fail('Choose who receives it')
+  if (from.id === to.id) fail('From and to must be different')
+  if (from.type !== 'outside' && to.type !== 'outside') fail('One side must be an outside party')
+  if (from.type === 'saudi_customer' || to.type === 'saudi_customer') fail("A customer's money is recorded as cash received or a deal, not here")
+  const cur = v.currency ?? fail('Choose the currency')
+  for (const p of [from, to]) if (!HOLDS[p.type].includes(cur)) fail(`${p.name} keeps ${HOLDS[p.type].join(' / ')}, not ${cur}`)
+  checkSize(v.amount, cur)
+  const amt = cur === 'INR' ? round2(v.amount) : round3(v.amount)
+  return { kind: 'move', date: v.date, fromId: from.id, toId: to.id, note: v.note, currency: cur, sar: cur === 'SAR' ? amt : undefined, aed: cur === 'AED' ? amt : undefined, inr: cur === 'INR' ? amt : undefined }
+}
+
 /** What the sender holds in the currency this transfer takes out. */
-function holding(t: { kind: TransferKind; fromId: string }) {
-  const cur = { send: 'SAR', exchange: 'SAR', settle: 'AED', payout: 'AED' }[t.kind] as 'SAR' | 'AED' | 'INR'
+function holding(t: { kind: TransferKind; fromId: string; currency?: Currency }) {
+  const cur = outCur(t)
   return { cur, have: balances(getState())[t.fromId]?.[cur] ?? 0 }
 }
-const outOf = (t: TransferFields) => (t.kind === 'send' || t.kind === 'exchange' ? t.sar! : t.aed!)
+const outOf = (t: TransferFields) => (t.kind === 'move' ? moveAmount(t) : t.kind === 'send' || t.kind === 'exchange' ? t.sar! : t.aed!)
 
 export function addTransfer(input: unknown): Transfer {
   const f = transferFields(input)
   // collectors can only pass on cash they hold; the Dubai agent may pay a distributor before settling (credit)
   const direct = f.kind === 'payout' && party(f.fromId)?.type === 'dubai_collector'
-  if (f.kind !== 'payout' || direct) {
+  // a move only checks holders that must hold the cash (collectors); an outside party may go either way
+  const checked = f.kind === 'move' ? !!MUST_HOLD[party(f.fromId)!.type]?.includes(outCur(f)) : f.kind !== 'payout' || direct
+  if (checked) {
     const { cur, have } = holding(f)
     if (outOf(f) > have + 0.0005) fail(`${pname(f.fromId)} holds only ${cur} ${f3(Math.max(0, have))}${direct ? ': exchange SAR to AED first' : ''}`)
   }
@@ -509,6 +528,7 @@ export function editTransfer(id: string, input: unknown, reason: string) {
   cmp('date', old.date, f.date, (x) => dmy(String(x)))
   cmp('from', old.fromId, f.fromId, (x) => pname(String(x)))
   cmp('to', old.toId, f.toId, (x) => pname(x as string))
+  cmp('currency', old.currency, f.currency)
   cmp('SAR', old.sar, f.sar)
   cmp('AED', old.aed, f.aed)
   cmp('₹', old.inr, f.inr)
@@ -516,7 +536,7 @@ export function editTransfer(id: string, input: unknown, reason: string) {
   cmp('market rate', old.marketRate, f.marketRate)
   if (old.note !== f.note) changes.push('note')
   if (!changes.length) fail('Nothing changed')
-  const next: Transfer = { ...old, sar: undefined, aed: undefined, inr: undefined, rate: undefined, marketRate: undefined, ...f, edits: [...old.edits, { at: now(), changes, reason: reason.trim() }] }
+  const next: Transfer = { ...old, currency: undefined, sar: undefined, aed: undefined, inr: undefined, rate: undefined, marketRate: undefined, ...f, edits: [...old.edits, { at: now(), changes, reason: reason.trim() }] }
   commit((s) => ({ ...s, transfers: s.transfers.map((x) => (x.id === id ? next : x)) }), next.fromId)
 }
 

@@ -16,6 +16,7 @@ const PLURAL_LABEL: Record<PartyType, string> = {
   dubai_agent: 'Dubai Agents',
   distributor: 'Distributors',
   operator: 'Operator Cash',
+  outside: 'Outside Parties',
 }
 
 export function ImportPartiesDialog({ open, type, onClose }: { open: boolean; type: PartyType; onClose: () => void }) {

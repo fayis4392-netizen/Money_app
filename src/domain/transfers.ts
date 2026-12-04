@@ -1,5 +1,11 @@
 import { round2, round6 } from './pricing'
-import type { Deal, Party, Transfer } from './types'
+import type { Currency, Deal, Party, Transfer } from './types'
+
+const FIXED_CUR = { send: 'SAR', exchange: 'SAR', settle: 'AED', payout: 'AED' } as const
+/** Currency the sender gives up. */
+export const outCur = (t: Pick<Transfer, 'kind' | 'currency'>): Currency => (t.kind === 'move' ? t.currency ?? 'SAR' : FIXED_CUR[t.kind])
+/** The amount of a move, in its own currency. */
+export const moveAmount = (t: Pick<Transfer, 'currency' | 'sar' | 'aed' | 'inr'>) => (t.currency === 'AED' ? t.aed : t.currency === 'INR' ? t.inr : t.sar) ?? 0
 
 export const live = (t: Transfer[]) => t.filter((x) => !x.voided)
 
