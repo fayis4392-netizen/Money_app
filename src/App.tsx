@@ -15,6 +15,7 @@ const Balances = lazy(() => import('@/pages/Balances'))
 const Reports = lazy(() => import('@/pages/Reports'))
 const Statements = lazy(() => import('@/pages/Statements'))
 const ProfitLoss = lazy(() => import('@/pages/ProfitLoss'))
+const ProfitBalances = lazy(() => import('@/pages/ProfitBalances'))
 const PartyLedger = lazy(() => import('@/pages/PartyLedger'))
 import { DealDialogProvider } from '@/components/deal/DealDialog'
 import { AuthGate } from '@/components/AuthGate'
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="balances" element={<Balances />} />
           <Route path="statements" element={<Statements />} />
           <Route path="profit-loss" element={<ProfitLoss />} />
+          <Route path="profit-balances" element={<ProfitBalances />} />
           <Route path="reports" element={<Reports />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFound />} />

@@ -157,3 +157,4 @@ export function downloadCsv(name: string, rows: string[][]) {
   const csv = '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n')
   download(name + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }))
 }
+
