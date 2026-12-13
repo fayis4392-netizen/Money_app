@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { round2, round3, round4, round6, slabFor } from '@/domain/pricing'
-import { DISTRIBUTOR_CHARGE, PARTY_TYPES, PARTY_TYPE_LABEL, type CapitalEntry, type Deal, type Expense, type DealStatus, type Party, type PartyType, type PremiumSlab, type Receipt, type Settings, type Transfer, type TransferKind } from '@/domain/types'
+import { DISTRIBUTOR_CHARGE, PARTY_TYPES, PARTY_TYPE_LABEL, type CapitalEntry, type Closing, type Deal, type Expense, type DealStatus, type Party, type PartyType, type PremiumSlab, type Receipt, type Settings, type Transfer, type TransferKind } from '@/domain/types'
 import { getState, setState, type AppData } from './store'
 import { balances, canCorrect } from '@/domain/derive'
 import { dmy, drcr, f3, todayStr } from '@/domain/format'
 import type { Currency } from '@/domain/types'
 import { moveAmount, outCur } from '@/domain/transfers'
+import { positionProfit, profitSummary } from '@/domain/position'
 
 export class UserError extends Error {}
 
@@ -678,4 +679,27 @@ export function voidExpense(id: string, reason: string) {
   if (e.voided) fail('Already voided')
   if (!reason?.trim()) fail('Give a reason')
   setState((s) => ({ ...s, expenses: s.expenses.map((x) => (x.id === id ? { ...e, voided: { at: now(), reason: reason.trim() } } : x)) }))
+}
+
+/* ======================= daily closings (profit by balances) ======================= */
+
+const closingSchema = z.object({
+  purchase: positive('the purchase rate'),
+  transfer: positive('the transfer rate').refine(sarPerAedOk, { error: (i) => sarPerAedMsg(Number(i.input)) }),
+})
+
+/** Save today's profit by balances at the given rates; saving again today replaces it. */
+export function saveClosing(input: unknown): Closing {
+  const r = check(closingSchema, input)
+  const d = getState(), date = todayStr()
+  if (d.closings.some((c) => c.date === date)) sure(`Today (${dmy(date)}) is already saved. Replace it with these rates?`)
+  const p = positionProfit(d, r), s = profitSummary(p)
+  const c: Closing = { date, purchase: round4(r.purchase), transfer: round6(r.transfer), rate: round4(p.rate), lines: s.lines, debit: s.debit, credit: s.credit, profitLeft: s.profit, taken: round2(p.taken), profit: round2(s.profit + p.taken), savedAt: now() }
+  setState((x) => ({ ...x, closings: [...x.closings.filter((y) => y.date !== date), c] }))
+  return c
+}
+
+export function deleteClosing(date: string) {
+  if (!getState().closings.some((c) => c.date === date)) fail('Closing not found')
+  setState((x) => ({ ...x, closings: x.closings.filter((y) => y.date !== date) }))
 }

@@ -1,11 +1,12 @@
-import { ChevronDown, FileDown, FileSpreadsheet, RotateCcw } from 'lucide-react'
+import { ChevronDown, FileDown, FileSpreadsheet, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useData } from '@/data/store'
 import { dmy, drcr, money, todayStr } from '@/domain/format'
-import { positionProfit, profitSummary, type PositionRow } from '@/domain/position'
-import { PARTY_TYPE_LABEL, type Currency, type PartyType } from '@/domain/types'
+import { closingHistory, positionProfit, profitSummary, type PositionRow, type SummaryLine } from '@/domain/position'
+import { PARTY_TYPE_LABEL, type Closing, type Currency, type PartyType } from '@/domain/types'
+import { deleteClosing, saveClosing, UserError } from '@/data/actions'
 import { downloadCsv, exportTablePdf } from '@/lib/export'
 import { cn } from '@/lib/utils'
 import { Button, Card, Field, Input, Stat } from '@/components/ui'
@@ -64,17 +65,21 @@ export default function ProfitBalances() {
   }
   const sub = () => `${dmy(todayStr())}  ·  purchase ${f.purchase} AED per Rs 1,000  ·  transfer ${f.transfer} SAR per AED  ·  ${p!.rate.toFixed(3)} SAR per Rs 1,000`
   const summary = p ? profitSummary(p) : null
-  const takenNote = () => (p!.taken > 0.005 ? `Profit already taken out: SAR ${p!.taken.toFixed(2)}. Profit earned in all: SAR ${p!.profit.toFixed(2)}.` : undefined)
-  const summaryPdf = () => {
-    const s = summary!, amt = (n: number) => (n ? n.toFixed(2) : '')
-    const body = [
-      ...s.lines.map((l) => [l.label, amt(l.debit), amt(l.credit)]),
-      ['Total', amt(s.debit), amt(s.credit)],
-      [s.profit >= 0 ? 'Profit' : 'Loss', '', Math.abs(s.profit).toFixed(2)],
-      ...(takenNote() ? [[takenNote()!, '', '']] : []),
-    ]
-    const last = s.lines.length
-    exportTablePdf('Profit summary (SAR)', `${dmy(todayStr())}  ·  ${f.purchase} x ${f.transfer} = ${p!.rate.toFixed(3)} SAR per Rs 1,000  ·  AED x ${f.transfer}`, ['Particular', 'Debit', 'Credit'], body, undefined, `profit_summary_${todayStr()}`, [1, 2], (row) => (row === last || row === last + 1 ? [20, 20, 20] : undefined), { width: 150, headLeft: true }).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
+  const summaryPdf = () => sheetPdf({ date: todayStr(), purchase: r.purchase, transfer: r.transfer, rate: p!.rate, ...summary!, profitLeft: summary!.profit, taken: p!.taken, profit: p!.profit })
+  const history = closingHistory(data.closings)
+  const savedToday = data.closings.some((c) => c.date === todayStr())
+  const close = () => {
+    try {
+      const c = saveClosing(r)
+      toast.success(`Closing saved for ${dmy(c.date)}: profit ${money(c.profit, 'SAR')}`)
+    } catch (e) {
+      if (!(e instanceof UserError && e.message === 'Not saved')) toast.error((e as Error).message)
+    }
+  }
+  const remove = (c: Closing) => {
+    if (!confirm(`Delete the closing for ${dmy(c.date)}? This can't be undone.`)) return
+    deleteClosing(c.date)
+    toast.success('Closing deleted')
   }
   const pdf = () => {
     const t = table()
@@ -103,7 +108,8 @@ export default function ProfitBalances() {
           </div>
           <span className="flex-1" />
           <Button variant="ghost" onClick={() => { setF(defaults); save(defaults) }} title="Use the rates saved in Settings"><RotateCcw /> Settings rates</Button>
-          <Button variant="primary" onClick={summaryPdf} disabled={!p}><FileDown /> PDF summary</Button>
+          <Button variant="primary" onClick={close} disabled={!p} title="Keep today's result so later rate changes don't change it"><Save /> {savedToday ? 'Save again (replace today)' : "Save today's closing"}</Button>
+          <Button onClick={summaryPdf} disabled={!p}><FileDown /> PDF summary</Button>
           <Button onClick={pdf} disabled={!p}><FileDown /> Full list PDF</Button>
           <Button onClick={csv} disabled={!p}><FileSpreadsheet /> Excel (CSV)</Button>
         </div>
@@ -146,6 +152,39 @@ export default function ProfitBalances() {
             <p className="px-4 py-3 text-xs text-muted md:px-5">Owed to you or held for you is under Credit; what you owe, capital and old-book balances under Debit. Profit = Credit − Debit.{p.taken > 0.005 && <> Profit already taken out: {money(p.taken, 'SAR')}, so profit earned in all is {money(p.profit, 'SAR')}.</>}</p>
           </Card>
 
+          <Card className="p-0 md:p-0">
+            <div className="px-4 pt-4 md:px-5"><b>Daily closings</b><div className="text-xs text-muted">Saved each day; they never change when the rates change later. Change = profit made since the closing before it.</div></div>
+            {history.length ? (
+              <div className="overflow-x-auto">
+                <table className="mt-3 w-full text-sm tabular-nums">
+                  <thead><tr className="border-y border-border bg-surface-2 text-xs text-muted">
+                    <th className="px-4 py-2 text-left font-semibold">Date</th>
+                    <th className="px-4 py-2 text-right font-semibold">Rates</th>
+                    <th className="px-4 py-2 text-right font-semibold">Profit earned</th>
+                    <th className="px-4 py-2 text-right font-semibold">Change</th>
+                    <th className="px-4 py-2" />
+                  </tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {history.map((c) => (
+                      <tr key={c.date}>
+                        <td className="px-4 py-2 font-semibold">{dmy(c.date)}</td>
+                        <td className="px-4 py-2 text-right text-xs text-muted">{c.purchase} × {c.transfer} = {c.rate.toFixed(3)}</td>
+                        <td className={cn('px-4 py-2 text-right font-semibold', c.profit >= 0 ? 'text-pos' : 'text-neg')}>{money(c.profit, 'SAR')}</td>
+                        <td className={cn('px-4 py-2 text-right', c.change == null ? 'text-muted' : c.change >= 0 ? 'text-pos' : 'text-neg')}>{c.change == null ? 'first' : sarText(c.change)}</td>
+                        <td className="whitespace-nowrap px-2 py-1 text-right">
+                          <Button variant="ghost" onClick={() => sheetPdf(c)} title="PDF summary of this day"><FileDown /> PDF</Button>
+                          <Button variant="ghost" onClick={() => remove(c)} title="Delete this closing"><Trash2 /></Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="px-4 py-4 text-sm text-muted md:px-5">No closings yet. Type the day's rates and press <b>Save today's closing</b>.</p>
+            )}
+          </Card>
+
           <div className="grid gap-4 lg:grid-cols-2">
             {p.groups.map((g) => (
               <Card key={g.type} className="self-start p-0 md:p-0">
@@ -173,4 +212,18 @@ export default function ProfitBalances() {
       )}
     </div>
   )
+}
+
+/** The Particular / Debit / Credit sheet as a PDF, for today or a saved closing. */
+function sheetPdf(c: Pick<Closing, 'date' | 'purchase' | 'transfer' | 'rate' | 'debit' | 'credit' | 'profitLeft' | 'taken' | 'profit'> & { lines: SummaryLine[] }) {
+  const amt = (n: number) => (n ? n.toFixed(2) : '')
+  const taken = c.taken > 0.005 ? `Profit already taken out: SAR ${c.taken.toFixed(2)}. Profit earned in all: SAR ${c.profit.toFixed(2)}.` : undefined
+  const body = [
+    ...c.lines.map((l) => [l.label, amt(l.debit), amt(l.credit)]),
+    ['Total', amt(c.debit), amt(c.credit)],
+    [c.profitLeft >= 0 ? 'Profit' : 'Loss', '', Math.abs(c.profitLeft).toFixed(2)],
+    ...(taken ? [[taken, '', '']] : []),
+  ]
+  const last = c.lines.length
+  exportTablePdf('Profit summary (SAR)', `${dmy(c.date)}  ·  ${c.purchase} x ${c.transfer} = ${c.rate.toFixed(3)} SAR per Rs 1,000  ·  AED x ${c.transfer}`, ['Particular', 'Debit', 'Credit'], body, undefined, `profit_summary_${c.date}`, [1, 2], (row) => (row === last || row === last + 1 ? [20, 20, 20] : undefined), { width: 150, headLeft: true }).catch((e) => toast.error('PDF failed: ' + (e as Error).message))
 }

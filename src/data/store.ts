@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
-import { DEFAULT_SETTINGS, type CapitalEntry, type Deal, type Narration, type Party, type Receipt, type Region, type Expense, type Settings, type Transfer } from '@/domain/types'
+import { DEFAULT_SETTINGS, type CapitalEntry, type Closing, type Deal, type Narration, type Party, type Receipt, type Region, type Expense, type Settings, type Transfer } from '@/domain/types'
 
 /**
  * App data. Screens read it only through `useAppState` and change it only through `actions.ts`.
@@ -18,6 +18,8 @@ export interface AppData {
   transfers: Transfer[]
   expenses: Expense[]
   capital: CapitalEntry[]
+  /** saved daily closings of profit by balances */
+  closings: Closing[]
   /** reworded ledger lines, by line key */
   narrations: Record<string, Narration>
   counters: { deal: number; receipt: number; transfer: number; capital: number; expense: number }
@@ -27,7 +29,7 @@ const KEY = 'exchange-ledger:data'
 const OLD_KEY = 'exchange-ledger:v1'
 
 export function emptyData(): AppData {
-  return { version: 2, settings: structuredClone(DEFAULT_SETTINGS), regions: [], parties: [], deals: [], receipts: [], transfers: [], expenses: [], capital: [], narrations: {}, counters: { deal: 0, receipt: 0, transfer: 0, capital: 0, expense: 0 } }
+  return { version: 2, settings: structuredClone(DEFAULT_SETTINGS), regions: [], parties: [], deals: [], receipts: [], transfers: [], expenses: [], capital: [], closings: [], narrations: {}, counters: { deal: 0, receipt: 0, transfer: 0, capital: 0, expense: 0 } }
 }
 
 /**

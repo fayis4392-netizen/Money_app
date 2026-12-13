@@ -261,6 +261,21 @@ export interface CapitalEntry {
 /** A live balance adjustment's effect on the party, signed like a ledger line (Dr +); 0 for anything else. */
 export const adjustAmount = (c: CapitalEntry) => (c.kind === 'adjust' && !c.voided ? (c.side === 'cr' ? -c.amount : c.amount) : 0)
 
+/** One day's profit-by-balances result, saved so it never changes when rates change later. */
+export interface Closing {
+  date: string // yyyy-mm-dd, one per day
+  purchase: number // AED per ₹1,000
+  transfer: number // SAR per AED
+  rate: number // SAR per ₹1,000
+  lines: { label: string; debit: number; credit: number }[]
+  debit: number
+  credit: number
+  profitLeft: number // profit still in the business (Credit − Debit)
+  taken: number // profit taken out so far
+  profit: number // profit earned so far = profitLeft + taken
+  savedAt: string
+}
+
 /* ---------------- expenses ---------------- */
 /** The day's charge / commission a distributor takes, entered once a day (not per deal). Counted as delivery charges in profit. */
 export const DISTRIBUTOR_CHARGE = 'Distributor charge'

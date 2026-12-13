@@ -98,3 +98,9 @@ export function profitSummary(p: ReturnType<typeof positionProfit>) {
   const debit = round2(lines.reduce((t, l) => t + l.debit, 0)), credit = round2(lines.reduce((t, l) => t + l.credit, 0))
   return { lines, debit, credit, profit: round2(credit - debit) }
 }
+
+/** Saved closings, newest first, each with the profit made since the closing before it. */
+export function closingHistory<T extends { date: string; profit: number }>(cs: T[]): (T & { change?: number })[] {
+  const asc = [...cs].sort((a, b) => a.date.localeCompare(b.date))
+  return asc.map((c, i) => ({ ...c, change: i ? round2(c.profit - asc[i - 1].profit) : undefined })).reverse()
+}
