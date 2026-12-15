@@ -54,17 +54,22 @@ const loadPdf = () =>
     throw e
   })
 type Pdf = InstanceType<Awaited<ReturnType<typeof loadPdf>>[0]['jsPDF']>
-const GRID = { theme: 'grid' as const, margin: { left: 10, right: 10, bottom: 18 }, showFoot: 'lastPage' as const,
-  styles: { font: 'times', fontSize: 8.5, textColor: 20, lineColor: purple, lineWidth: 0.25, cellPadding: 1.6, valign: 'middle' as const },
-  headStyles: { fillColor: [255, 255, 255] as [number, number, number], textColor: 20, fontStyle: 'normal' as const, halign: 'center' as const },
-  footStyles: { fillColor: [255, 255, 255] as [number, number, number], textColor: 20, fontStyle: 'normal' as const, halign: 'right' as const } }
+// large bold black text with roomy rows, so a printout or a phone screen is easy to read
+// (fewer rows fit on a page; that's fine)
+const FONT = 10.5, TITLE = 14
+const GRID = { theme: 'grid' as const, margin: { left: 7, right: 7, bottom: 18 }, showFoot: 'lastPage' as const,
+  styles: { font: 'helvetica', fontStyle: 'bold' as const, fontSize: FONT, textColor: 0, lineColor: purple, lineWidth: 0.3, cellPadding: { top: 2.6, bottom: 2.6, left: 1.6, right: 1.6 }, valign: 'middle' as const, overflow: 'linebreak' as const },
+  // light grey on every other row, so the eye can follow a line across
+  alternateRowStyles: { fillColor: [236, 236, 236] as [number, number, number] },
+  headStyles: { fillColor: [255, 255, 255] as [number, number, number], textColor: 0, fontStyle: 'bold' as const, halign: 'center' as const },
+  footStyles: { fillColor: [255, 255, 255] as [number, number, number], textColor: 0, fontStyle: 'bold' as const, halign: 'right' as const } }
 
 function pageNumbers(doc: Pdf, firstPage = 1, lastPage = doc.getNumberOfPages()) {
   for (let i = firstPage; i <= lastPage; i++) {
     doc.setPage(i)
-    doc.setFont('times', 'normal')
-    doc.setFontSize(9)
-    doc.setTextColor(20)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(0)
     doc.text(`Page ${i - firstPage + 1} of ${lastPage - firstPage + 1}`, 105, 289, { align: 'center' })
   }
 }
@@ -79,10 +84,11 @@ async function drawLedgers(items: { title: string; s: Statement; style?: LedgerS
     autoTable(doc, {
       ...GRID,
       startY: 12,
-      head: [[{ content: it.title, colSpan: 7, styles: { halign: 'center', fontStyle: 'bold', fontSize: 10, cellPadding: 3 } }], HEAD[style]],
+      head: [[{ content: it.title, colSpan: 7, styles: { halign: 'center', fontStyle: 'bold', fontSize: TITLE, cellPadding: 3.5 } }], HEAD[style]],
       body: rowsOf(it.s, style),
       foot: [['', 'T o t a l', ...totalRow(it.s, style)]],
-      columnStyles: { 0: { cellWidth: 19, fontSize: 7.5 }, 1: { cellWidth: 'auto' }, 2: { cellWidth: 19, halign: 'right' }, 3: { cellWidth: 16, halign: 'right' }, 4: { cellWidth: 22, halign: 'right' }, 5: { cellWidth: 22, halign: 'right' }, 6: { cellWidth: 27, halign: 'right' } },
+      // number columns fit amounts up to 9,99,99,999.999 on one line; particulars take the rest and wrap if long
+      columnStyles: { 0: { cellWidth: 21, fontSize: FONT - 1 }, 1: { cellWidth: 'auto' }, 2: { cellWidth: 18, halign: 'right' }, 3: { cellWidth: 15, halign: 'right' }, 4: { cellWidth: 25, halign: 'right' }, 5: { cellWidth: 25, halign: 'right' }, 6: { cellWidth: 30, halign: 'right' } },
       didParseCell: (h) => {
         if (h.section === 'foot' && h.column.index === 1) h.cell.styles.halign = 'left'
       },
@@ -113,7 +119,7 @@ export async function exportLedgersPdf(items: { title: string; s: Statement; sty
 
 /** A titled summary table as an A4 PDF in the same style. `right` lists the columns to right-align. */
 type RGB = [number, number, number]
-export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = [], tint?: (row: number, col: number, section: 'body' | 'foot') => RGB | undefined, opts: { width?: number; zebra?: boolean; headLeft?: boolean } = {}) {
+export async function exportTablePdf(title: string, sub: string, head: string[], body: string[][], foot: string[] | undefined, name: string, right: number[] = [], tint?: (row: number, col: number, section: 'body' | 'foot') => RGB | undefined, opts: { width?: number; headLeft?: boolean } = {}) {
   const [{ jsPDF }, { autoTable }] = await loadPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: head.length > 7 ? 'landscape' : 'portrait' })
   // a narrower table, centred, keeps each name close to its amount
@@ -121,10 +127,8 @@ export async function exportTablePdf(title: string, sub: string, head: string[],
   autoTable(doc, {
     ...GRID,
     margin: { ...GRID.margin, left: side, right: side },
-    // light grey on every other row, so the eye can follow a line across
-    ...(opts.zebra ? { alternateRowStyles: { fillColor: [236, 236, 236] as RGB } } : {}),
     startY: 12,
-    head: [[{ content: title + (sub ? '\n' + sub : ''), colSpan: head.length, styles: { halign: 'center', fontStyle: 'bold', fontSize: 10, cellPadding: 3 } }], head],
+    head: [[{ content: title + (sub ? '\n' + sub : ''), colSpan: head.length, styles: { halign: 'center', fontStyle: 'bold', fontSize: TITLE, cellPadding: 3.5 } }], head],
     body,
     foot: foot ? [foot] : undefined,
     columnStyles: Object.fromEntries(right.map((i) => [i, { halign: 'right' as const }])),
@@ -142,8 +146,9 @@ export async function exportTablePdf(title: string, sub: string, head: string[],
   const pages = doc.getNumberOfPages()
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i)
-    doc.setFont('times', 'normal')
-    doc.setFontSize(9)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(0)
     doc.text(`Page ${i} of ${pages}`, w / 2, h - 8, { align: 'center' })
   }
   download(name + '.pdf', doc.output('blob'))
