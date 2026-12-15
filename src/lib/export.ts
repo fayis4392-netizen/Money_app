@@ -64,6 +64,16 @@ const GRID = { theme: 'grid' as const, margin: { left: 7, right: 7, bottom: 18 }
   headStyles: { fillColor: [255, 255, 255] as [number, number, number], textColor: 0, fontStyle: 'bold' as const, halign: 'center' as const },
   footStyles: { fillColor: [255, 255, 255] as [number, number, number], textColor: 0, fontStyle: 'bold' as const, halign: 'right' as const } }
 
+type AutoTable = Awaited<ReturnType<typeof loadPdf>>[1]['autoTable']
+/**
+ * The title as its own one-cell block, joined to the top of the table. Kept out of the table's
+ * header so it shows once, on the first page; the column headings still repeat on every page.
+ */
+function titleBlock(doc: Pdf, autoTable: AutoTable, text: string, margin: { left: number; right: number }) {
+  autoTable(doc, { ...GRID, margin: { ...GRID.margin, ...margin }, startY: 12, body: [[{ content: text, styles: { halign: 'center', fontSize: TITLE, cellPadding: 3.5, fillColor: [255, 255, 255] } }]] })
+  return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
+}
+
 function pageNumbers(doc: Pdf, firstPage = 1, lastPage = doc.getNumberOfPages()) {
   for (let i = firstPage; i <= lastPage; i++) {
     doc.setPage(i)
@@ -81,10 +91,11 @@ async function drawLedgers(items: { title: string; s: Statement; style?: LedgerS
     const style = it.style ?? 'books'
     if (i > 0) doc.addPage()
     const first = doc.getNumberOfPages()
+    const startY = titleBlock(doc, autoTable, it.title, GRID.margin)
     autoTable(doc, {
       ...GRID,
-      startY: 12,
-      head: [[{ content: it.title, colSpan: 7, styles: { halign: 'center', fontStyle: 'bold', fontSize: TITLE, cellPadding: 3.5 } }], HEAD[style]],
+      startY,
+      head: [HEAD[style]],
       body: rowsOf(it.s, style),
       foot: [['', 'T o t a l', ...totalRow(it.s, style)]],
       // number columns fit amounts up to 9,99,99,999.999 on one line; particulars take the rest and wrap if long
@@ -124,16 +135,17 @@ export async function exportTablePdf(title: string, sub: string, head: string[],
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: head.length > 7 ? 'landscape' : 'portrait' })
   // a narrower table, centred, keeps each name close to its amount
   const side = opts.width ? Math.max(10, (doc.internal.pageSize.getWidth() - opts.width) / 2) : 10
+  const startY = titleBlock(doc, autoTable, title + (sub ? '\n' + sub : ''), { left: side, right: side })
   autoTable(doc, {
     ...GRID,
     margin: { ...GRID.margin, left: side, right: side },
-    startY: 12,
-    head: [[{ content: title + (sub ? '\n' + sub : ''), colSpan: head.length, styles: { halign: 'center', fontStyle: 'bold', fontSize: TITLE, cellPadding: 3.5 } }], head],
+    startY,
+    head: [head],
     body,
     foot: foot ? [foot] : undefined,
     columnStyles: Object.fromEntries(right.map((i) => [i, { halign: 'right' as const }])),
     didParseCell: (h) => {
-      if (h.section === 'head' && h.row.index === 1) h.cell.styles.halign = right.includes(h.column.index) ? 'right' : opts.headLeft ? 'left' : 'center'
+      if (h.section === 'head') h.cell.styles.halign = right.includes(h.column.index) ? 'right' : opts.headLeft ? 'left' : 'center'
       if (h.section === 'foot' && !right.includes(h.column.index)) h.cell.styles.halign = 'left'
       const c = tint && h.section !== 'head' ? tint(h.row.index, h.column.index, h.section) : undefined
       if (c) {
