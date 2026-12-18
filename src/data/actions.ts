@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { round2, round3, round4, round6, slabFor } from '@/domain/pricing'
-import { DISTRIBUTOR_CHARGE, PARTY_TYPES, PARTY_TYPE_LABEL, type CapitalEntry, type Closing, type Deal, type Expense, type DealStatus, type Party, type PartyType, type PremiumSlab, type Receipt, type Settings, type Transfer, type TransferKind } from '@/domain/types'
+import { DISTRIBUTOR_CHARGE, isFrequentParty, PARTY_TYPES, PARTY_TYPE_LABEL, type CapitalEntry, type Closing, type Deal, type Expense, type DealStatus, type Party, type PartyType, type PremiumSlab, type Receipt, type Settings, type Transfer, type TransferKind } from '@/domain/types'
 import { getState, setState, type AppData } from './store'
 import { balances, canCorrect } from '@/domain/derive'
 import { dmy, drcr, f3, todayStr } from '@/domain/format'
@@ -156,7 +156,7 @@ export function saveParty(input: unknown): Party {
 
 export function togglePartyFrequent(id: string): Party {
   const old = party(id) ?? fail('Party not found')
-  const next: Party = { ...old, frequent: !old.frequent }
+  const next: Party = { ...old, frequent: !isFrequentParty(old) }
   setState((s) => ({ ...s, parties: s.parties.map((p) => (p.id === id ? next : p)) }))
   return next
 }

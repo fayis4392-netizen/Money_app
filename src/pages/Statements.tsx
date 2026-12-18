@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { togglePartyFrequent } from '@/data/actions'
 import { useData } from '@/data/store'
+import { isFrequentParty } from '@/domain/types'
 import { partyStatement } from '@/domain/derive'
 import { dmy, todayStr } from '@/domain/format'
 import { exportLedgersPdf, exportTablePdf, saveFile } from '@/lib/export'
@@ -56,8 +57,8 @@ export default function Statements() {
   }, [data, f.from, f.to, f.sort])
 
   const q = f.q.trim().toLowerCase()
-  const frequentIds = useMemo(() => rows.filter((r) => r.p.frequent).map((r) => r.p.id), [rows])
-  const list = rows.filter((r) => (category === 'all' || r.p.frequent) && (!q || r.p.name.toLowerCase().includes(q) || r.p.phone?.includes(q)) && (f.show === 'all' || sideOf(r.balance) === f.show))
+  const frequentIds = useMemo(() => rows.filter((r) => isFrequentParty(r.p)).map((r) => r.p.id), [rows])
+  const list = rows.filter((r) => (category === 'all' || isFrequentParty(r.p)) && (!q || r.p.name.toLowerCase().includes(q) || r.p.phone?.includes(q)) && (f.show === 'all' || sideOf(r.balance) === f.show))
   const chosen = rows.filter((r) => picked.has(r.p.id))
   const allListed = list.length > 0 && list.every((r) => picked.has(r.p.id))
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -207,11 +208,11 @@ export default function Statements() {
                           <button
                             type="button"
                             onClick={(e) => toggleFrequent(e, r.p.id)}
-                            title={r.p.frequent ? 'Remove from Frequently used' : 'Add to Frequently used'}
-                            aria-label={r.p.frequent ? `Remove ${r.p.name} from Frequently used` : `Add ${r.p.name} to Frequently used`}
+                            title={isFrequentParty(r.p) ? 'Remove from Frequently used' : 'Add to Frequently used'}
+                            aria-label={isFrequentParty(r.p) ? `Remove ${r.p.name} from Frequently used` : `Add ${r.p.name} to Frequently used`}
                             className="rounded p-0.5 text-muted transition-colors hover:text-amber-500"
                           >
-                            <Star className={cn('size-4', r.p.frequent && 'fill-amber-500 text-amber-500')} />
+                            <Star className={cn('size-4', isFrequentParty(r.p) && 'fill-amber-500 text-amber-500')} />
                           </button>
                           <Link className="font-semibold text-accent" to={'/parties/' + r.p.id} onClick={(e) => e.stopPropagation()}>{r.p.name}</Link>
                         </div>
@@ -233,11 +234,11 @@ export default function Statements() {
                   <button
                     type="button"
                     onClick={(e) => toggleFrequent(e, r.p.id)}
-                    title={r.p.frequent ? 'Remove from Frequently used' : 'Add to Frequently used'}
-                    aria-label={r.p.frequent ? `Remove ${r.p.name} from Frequently used` : `Add ${r.p.name} to Frequently used`}
+                    title={isFrequentParty(r.p) ? 'Remove from Frequently used' : 'Add to Frequently used'}
+                    aria-label={isFrequentParty(r.p) ? `Remove ${r.p.name} from Frequently used` : `Add ${r.p.name} to Frequently used`}
                     className="shrink-0 rounded p-0.5 text-muted hover:text-amber-500"
                   >
-                    <Star className={cn('size-4', r.p.frequent && 'fill-amber-500 text-amber-500')} />
+                    <Star className={cn('size-4', isFrequentParty(r.p) && 'fill-amber-500 text-amber-500')} />
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{r.p.name}</div>

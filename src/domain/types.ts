@@ -76,6 +76,37 @@ export interface Party {
   edits?: PartyEdit[]
 }
 
+/** Pre-marked frequently used Saudi customers (used when `frequent` is not yet explicitly set). */
+export const DEFAULT_FREQUENT_CUSTOMERS = new Set([
+  // Page 1
+  'ABBAS', 'ADRU', 'AHAMMED GOPI', 'AMBU', 'ANWAR KADA', 'ARIF KDY', 'ASEES ALIYAN',
+  'ASEES MANIPURAM', 'ASHRAF KOLTHAKKARA', 'ASLAM BAKKALA', 'BAIJU ROOM',
+  'BASHEER CHEKKANAKANDY', 'BASHEER KANNAMPOTTY', 'BASHEER KATHIYOD', 'BAVAKKA',
+  'BIJU CO', 'FAHIM', 'FAKRU HOTEL', 'FAVAS ALIYA', 'FIROS MASLAK', 'FIROS TVM',
+  // Page 2
+  'GAFOOR OMASSERY', 'HAMEED', 'HARIS KULATHAKKARA', 'HARIS OMASSERY',
+  'HIDHAYATH PUTHOOR', 'IBRAHIM KADA', 'ISMAIL', 'JABBAR MANGAD', 'JALEEL MDR',
+  'JAZI CO', 'KABEER KADA', 'KATHARAMMAL KADA', 'KDMF', 'KRISHNAN MON',
+  'KUTTAN ARABI', 'KUTTAN DINESHAN', 'LATHEEF', 'LAYIK SIRAJ', 'LULU ABID',
+  'MALABAR KITCHEN', 'MANIKANDAM',
+  // Page 3
+  'MARAKKARKAKKA', 'MARAKKU', 'MUBASHIR KADA', 'MUNEER MUNDUPARA', 'MUNEER VENNAKODE',
+  'NASAR', 'NOUFIR ASLY', 'NOUFIR CO', 'PARANOOR', 'RAEES', 'RAFEEQ PACHAKKARI',
+  'RAHUL SULI', 'RAJU', 'RASAK MANGAD', 'RIJAS', 'RIYAS MUROOJ', 'SABITH',
+  // Page 4
+  'SADIQ ROOM', 'SAFWAN STAFF', 'SAIFUKKA KADA', 'SAKEER MANIPURAM', 'SALIH HAMSA',
+  'SANTHOSH KRISHNA', 'SANTHOSH NESTO', 'SHABEER USTHAD', 'SHAFEEQ KADA',
+  'SHAJAHAN KOODARANJI', 'SHAMEE KANNUR', 'SHAMEER PUTHOOR', 'SHAMSU MANIPURAM',
+  'SUBEESH LABAN', 'SUHAIL MUTHU',
+  // Page 5
+  'VENNAKODE', 'YOUSUFKKA', 'ZEENATH',
+])
+
+export function isFrequentParty(p: Party): boolean {
+  if (p.frequent !== undefined) return p.frequent
+  return p.type === 'saudi_customer' && DEFAULT_FREQUENT_CUSTOMERS.has(p.name.trim().toUpperCase())
+}
+
 /** Premium charged over the Dubai quote, by deal size in ₹. */
 export interface PremiumSlab {
   minInr: number
