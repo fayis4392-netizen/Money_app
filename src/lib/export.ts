@@ -1,6 +1,17 @@
+import type { Currency } from '@/domain/types'
 import type { Statement } from '@/domain/ledger'
 import { dmy } from '@/domain/format'
 import { isMissingChunk, reloadForUpdate } from './updates'
+
+/** The note sent with a statement: the balance, and which way it runs. */
+export function statementMessage(name: string, cur: Currency, balance: number, asOn: string, customer: boolean) {
+  const amt = `${cur} ${Math.abs(balance).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`
+  const line =
+    Math.abs(balance) < 0.0005 ? 'Your account is clear (nothing due).'
+    : customer ? (balance > 0 ? `Balance due from you: ${amt}.` : `Balance in your favour (paid in advance): ${amt}.`)
+    : `Balance: ${amt} ${balance > 0 ? 'Dr' : 'Cr'}.`
+  return `Dear ${name},\n\nYour account statement as on ${dmy(asOn)} is attached.\n${line}\n\nPlease check it and let us know if anything is different.\nThank you.`
+}
 
 /* Ledger exports in the operator's book format: DATE · PARTICULARS · QTY · RATE · CREDIT · DEBIT · BALANCE */
 

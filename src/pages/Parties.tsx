@@ -2,14 +2,16 @@ import { Banknote, Plus, Search, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useData } from '@/data/store'
-import { balances } from '@/domain/derive'
+import { balances, deriveLines } from '@/domain/derive'
 import { drcr } from '@/domain/format'
-import { OPENING_CURRENCY, PARTY_TYPES, PARTY_TYPE_LABEL, type Party, type PartyType } from '@/domain/types'
+import { OPENING_CURRENCY, PARTY_TYPES, PARTY_TYPE_LABEL, type Currency, type Party, type PartyType } from '@/domain/types'
 import { cn } from '@/lib/utils'
 import { Badge, Button, Card, Empty, Input } from '@/components/ui'
 import { ImportPartiesDialog } from '@/components/party/ImportPartiesDialog'
 import { PartyDialog } from '@/components/party/PartyDialog'
+import { QuickDownloadMenu } from '@/components/party/QuickDownloadMenu'
 import { ReceiptDialog } from '@/components/receipt/ReceiptDialog'
+import { WhatsAppDialog, type WhatsAppShare } from '@/components/WhatsAppDialog'
 
 const TAB_LABEL: Record<PartyType, string> = {
   saudi_customer: 'Saudi Customers',
@@ -28,7 +30,17 @@ export default function Parties() {
   const [dialog, setDialog] = useState<{ party?: Party } | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [receiptOpen, setReceiptOpen] = useState(false)
+  const [whatsapp, setWhatsapp] = useState<WhatsAppShare | null>(null)
   const bal = useMemo(() => balances(data), [data])
+  const usedCurrencies = useMemo(() => {
+    const map = new Map<string, Set<Currency>>()
+    for (const l of deriveLines(data)) {
+      let s = map.get(l.partyId)
+      if (!s) { s = new Set(); map.set(l.partyId, s) }
+      s.add(l.currency)
+    }
+    return map
+  }, [data])
   const [q, setQ] = useState('')
   const all = data.parties.filter((p) => p.type === tab).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
   // search (Saudi customers only): by name, or by phone digits in any format
@@ -79,7 +91,15 @@ export default function Parties() {
                     <div className={cn('font-semibold tabular-nums', b > 0.0005 ? 'text-pos' : b < -0.0005 ? 'text-neg' : '')}>{cur} {drcr(b)}</div>
                     {(['SAR', 'AED', 'INR'] as const).filter((c) => c !== cur && Math.abs(bal[p.id]?.[c] ?? 0) > 0.0005).map((c) => <div key={c} className="text-xs text-muted tabular-nums">{c} {drcr(bal[p.id][c])}</div>)}
                   </div>
-                  <Button size="sm" onClick={() => setDialog({ party: p })}>Edit</Button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <QuickDownloadMenu
+                      party={p}
+                      size="sm"
+                      currencies={(['SAR', 'AED', 'INR'] as Currency[]).filter((c) => usedCurrencies.get(p.id)?.has(c) || c === cur)}
+                      onWhatsApp={setWhatsapp}
+                    />
+                    <Button size="sm" onClick={() => setDialog({ party: p })}>Edit</Button>
+                  </div>
                 </li>
               )
             })}
@@ -91,6 +111,7 @@ export default function Parties() {
       <PartyDialog open={!!dialog} type={tab} party={dialog?.party} onClose={() => setDialog(null)} />
       <ImportPartiesDialog open={importOpen} type={tab} onClose={() => setImportOpen(false)} />
       <ReceiptDialog open={receiptOpen} onClose={() => setReceiptOpen(false)} />
+      <WhatsAppDialog share={whatsapp} onClose={() => setWhatsapp(null)} />
     </div>
   )
 }

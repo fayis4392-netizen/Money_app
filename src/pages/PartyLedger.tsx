@@ -14,7 +14,8 @@ import { useData } from '@/data/store'
 import { canCorrect, deriveLines, partyStatement, type PartyLine } from '@/domain/derive'
 import { dmy, drcr, f3, fdt, todayStr } from '@/domain/format'
 import { DISTRIBUTOR_CHARGE, OPENING_CURRENCY, PARTY_TYPE_LABEL, type Currency, type CapitalEntry, type Deal, type Expense, type Receipt, type Transfer, type TransferKind } from '@/domain/types'
-import { exportLedgerCsv, exportLedgerPdf, fileName, ledgerPdfFile, type LedgerStyle } from '@/lib/export'
+import { exportLedgerCsv, exportLedgerPdf, fileName, ledgerPdfFile, statementMessage, type LedgerStyle } from '@/lib/export'
+import { QuickDownloadMenu } from '@/components/party/QuickDownloadMenu'
 import { WhatsAppDialog, type WhatsAppShare } from '@/components/WhatsAppDialog'
 import { attempt, cn } from '@/lib/utils'
 import { Badge, Button, Card, Dialog, Empty, Field, Input, ReasonDialog } from '@/components/ui'
@@ -131,7 +132,10 @@ export default function PartyLedger() {
             {p.notes && <span>· {p.notes}</span>}
           </div>
         </div>
-        <Button onClick={() => setEditParty(true)}>Edit</Button>
+        <div className="flex items-center gap-2">
+          <QuickDownloadMenu party={p} currencies={currencies} onWhatsApp={setWhatsapp} />
+          <Button onClick={() => setEditParty(true)}>Edit</Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -348,14 +352,4 @@ function LedgerTable({ rows: allRows, totals, actions, receipts, capital, voided
       </ul>
     </>
   )
-}
-
-/** The note sent with a statement: the balance, and which way it runs. */
-function statementMessage(name: string, cur: Currency, balance: number, asOn: string, customer: boolean) {
-  const amt = `${cur} ${Math.abs(balance).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`
-  const line =
-    Math.abs(balance) < 0.0005 ? 'Your account is clear (nothing due).'
-    : customer ? (balance > 0 ? `Balance due from you: ${amt}.` : `Balance in your favour (paid in advance): ${amt}.`)
-    : `Balance: ${amt} ${balance > 0 ? 'Dr' : 'Cr'}.`
-  return `Dear ${name},\n\nYour account statement as on ${dmy(asOn)} is attached.\n${line}\n\nPlease check it and let us know if anything is different.\nThank you.`
 }
