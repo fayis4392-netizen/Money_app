@@ -71,6 +71,8 @@ export interface Party {
   opening?: { amount: number; date: string }
   /** distributors: their own delivery charge, ₹ per ₹1,00,000 (blank = the default in Settings) */
   feePerLakh?: number
+  /** saudi_customer: included in the "Frequently used" category on Customer Statements */
+  frequent?: boolean
   edits?: PartyEdit[]
 }
 

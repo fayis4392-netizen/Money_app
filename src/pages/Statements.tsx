@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, FileDown, FileSpreadsheet, Files, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, FileDown, FileSpreadsheet, Files, Search, Star } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
+import { togglePartyFrequent } from '@/data/actions'
 import { useData } from '@/data/store'
 import { partyStatement } from '@/domain/derive'
 import { dmy, todayStr } from '@/domain/format'
@@ -29,6 +30,7 @@ function SortIcon({ col, sort }: { col: SortKey | SortKey[]; sort: SortKey }) {
 export default function Statements() {
   const data = useData()
   const [f, setF] = useState({ from: '', to: '', q: '', show: 'all' as Show, sort: 'name' as SortKey })
+  const [category, setCategory] = useState<'all' | 'frequent'>('all')
   const [picked, setPicked] = useState<Set<string>>(new Set())
 
   const rows = useMemo(() => {
@@ -54,11 +56,25 @@ export default function Statements() {
   }, [data, f.from, f.to, f.sort])
 
   const q = f.q.trim().toLowerCase()
-  const list = rows.filter((r) => (!q || r.p.name.toLowerCase().includes(q) || r.p.phone?.includes(q)) && (f.show === 'all' || sideOf(r.balance) === f.show))
+  const frequentIds = useMemo(() => rows.filter((r) => r.p.frequent).map((r) => r.p.id), [rows])
+  const list = rows.filter((r) => (category === 'all' || r.p.frequent) && (!q || r.p.name.toLowerCase().includes(q) || r.p.phone?.includes(q)) && (f.show === 'all' || sideOf(r.balance) === f.show))
   const chosen = rows.filter((r) => picked.has(r.p.id))
   const allListed = list.length > 0 && list.every((r) => picked.has(r.p.id))
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const toggleAll = () => setPicked((s) => { const n = new Set(s); list.forEach((r) => (allListed ? n.delete(r.p.id) : n.add(r.p.id))); return n })
+  const selectFrequent = () => {
+    if (!frequentIds.length) {
+      toast.info('No customers in Frequently used yet — click ☆ on any customer to add')
+      return
+    }
+    setPicked(new Set(frequentIds))
+    toast.success(`Selected ${frequentIds.length} frequently used customer${frequentIds.length === 1 ? '' : 's'}`)
+  }
+  const toggleFrequent = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation()
+    const next = togglePartyFrequent(id)
+    toast.success(next.frequent ? `${next.name} added to Frequently used` : `${next.name} removed from Frequently used`)
+  }
 
   /** Toggle between two sort keys: click once → primary sort, click again → reverse */
   const cycleSort = (asc: SortKey, desc: SortKey) => setF((v) => ({ ...v, sort: v.sort === asc ? desc : asc }))
@@ -128,6 +144,30 @@ export default function Statements() {
         <Stat label="Net balance" value={<span className={t.balance > 0.0005 ? 'text-pos' : t.balance < -0.0005 ? 'text-neg' : ''}>SAR {drCr(t.balance)}</span>} sub="Total Dr − Total Cr" />
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-xl border border-border bg-surface-2 p-1 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => setCategory('all')}
+            className={cn('rounded-lg px-3 py-1.5 transition-colors', category === 'all' ? 'bg-surface text-fg shadow-xs' : 'text-muted hover:text-fg')}
+          >
+            All customers ({rows.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setCategory('frequent')}
+            className={cn('inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors', category === 'frequent' ? 'bg-surface text-fg shadow-xs' : 'text-muted hover:text-fg')}
+          >
+            <Star className={cn('size-3.5', category === 'frequent' ? 'fill-amber-500 text-amber-500' : 'text-amber-500')} />
+            Frequently used ({frequentIds.length})
+          </button>
+        </div>
+        <Button size="sm" onClick={selectFrequent}>
+          <Star className="size-3.5 fill-amber-500 text-amber-500" />
+          Select frequently used ({frequentIds.length})
+        </Button>
+      </div>
+
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-sm">
         <span className="mr-auto text-sm"><b>{chosen.length}</b> selected{chosen.length > 0 && <button className="ml-2 text-xs text-accent" onClick={() => setPicked(new Set())}>clear</button>}</span>
         <Button size="sm" onClick={summaryXlsx}><FileSpreadsheet /> Summary Excel</Button>
@@ -162,7 +202,20 @@ export default function Statements() {
                   {list.map((r) => (
                     <tr key={r.p.id} onClick={() => toggle(r.p.id)} className={cn('cursor-pointer border-b border-border hover:bg-surface-2', picked.has(r.p.id) && 'bg-accent-soft')}>
                       <td className="px-3 py-2"><input type="checkbox" className="size-4 accent-accent" checked={picked.has(r.p.id)} onChange={() => toggle(r.p.id)} onClick={(e) => e.stopPropagation()} aria-label={'Select ' + r.p.name} /></td>
-                      <td className="px-3 py-2"><Link className="font-semibold text-accent" to={'/parties/' + r.p.id} onClick={(e) => e.stopPropagation()}>{r.p.name}</Link></td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => toggleFrequent(e, r.p.id)}
+                            title={r.p.frequent ? 'Remove from Frequently used' : 'Add to Frequently used'}
+                            aria-label={r.p.frequent ? `Remove ${r.p.name} from Frequently used` : `Add ${r.p.name} to Frequently used`}
+                            className="rounded p-0.5 text-muted transition-colors hover:text-amber-500"
+                          >
+                            <Star className={cn('size-4', r.p.frequent && 'fill-amber-500 text-amber-500')} />
+                          </button>
+                          <Link className="font-semibold text-accent" to={'/parties/' + r.p.id} onClick={(e) => e.stopPropagation()}>{r.p.name}</Link>
+                        </div>
+                      </td>
                       <td className="px-3 py-2 text-right">{r.deals}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">{c3(r.debit)}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">{c3(r.credit)}</td>
@@ -177,6 +230,15 @@ export default function Statements() {
               {list.map((r) => (
                 <li key={r.p.id} onClick={() => toggle(r.p.id)} className={cn('flex items-center gap-3 px-4 py-3 text-sm tabular-nums', picked.has(r.p.id) && 'bg-accent-soft')}>
                   <input type="checkbox" className="size-4 shrink-0 accent-accent" checked={picked.has(r.p.id)} onChange={() => toggle(r.p.id)} onClick={(e) => e.stopPropagation()} />
+                  <button
+                    type="button"
+                    onClick={(e) => toggleFrequent(e, r.p.id)}
+                    title={r.p.frequent ? 'Remove from Frequently used' : 'Add to Frequently used'}
+                    aria-label={r.p.frequent ? `Remove ${r.p.name} from Frequently used` : `Add ${r.p.name} to Frequently used`}
+                    className="shrink-0 rounded p-0.5 text-muted hover:text-amber-500"
+                  >
+                    <Star className={cn('size-4', r.p.frequent && 'fill-amber-500 text-amber-500')} />
+                  </button>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{r.p.name}</div>
                     <div className="text-xs text-muted">{r.deals} deals · Dr {c3(r.debit)} · Cr {c3(r.credit)}</div>

@@ -154,6 +154,13 @@ export function saveParty(input: unknown): Party {
   return p
 }
 
+export function togglePartyFrequent(id: string): Party {
+  const old = party(id) ?? fail('Party not found')
+  const next: Party = { ...old, frequent: !old.frequent }
+  setState((s) => ({ ...s, parties: s.parties.map((p) => (p.id === id ? next : p)) }))
+  return next
+}
+
 /* ======================= deals ======================= */
 const dealSchema = z.object({
   dealDate: day('the deal date'),
