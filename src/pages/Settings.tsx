@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { CheckCircle2, Download, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { saveDefaults, saveSlabs } from '@/data/actions'
@@ -11,6 +11,7 @@ import { Button, Card, CardHeader, Dialog, Field, Input, Stat } from '@/componen
 import { clearAll } from '@/data/sample'
 import { backUpToDrive } from '@/data/backup'
 import { RatesDialog } from '@/components/layout/RatesDialog'
+import { installApp, useInstallState } from '@/lib/install'
 
 export default function SettingsPage() {
   const s = useAppState((x) => x.settings)
@@ -51,6 +52,7 @@ export default function SettingsPage() {
       </div>
       <DistributorChargeCard />
       <LedgerWordingCard />
+      <InstallCard />
       <DataCard />
       {supabase && <PasswordCard />}
       <RatesDialog open={ratesOpen} onClose={() => setRatesOpen(false)} />
@@ -160,6 +162,28 @@ function LedgerWordingCard() {
           <Button variant="primary" type="submit">Save</Button>
         </div>
       </form>
+    </Card>
+  )
+}
+
+/** Put the app on the home screen / desktop, so it opens in its own window like an app. */
+function InstallCard() {
+  const state = useInstallState()
+  const steps = {
+    ios: <>On iPhone or iPad, in <b className="text-fg">Safari</b>: tap the Share button <b className="text-fg">⬆</b>, then <b className="text-fg">Add to Home Screen</b>, then <b className="text-fg">Add</b>.</>,
+    'safari-mac': <>In Safari on Mac: menu <b className="text-fg">File → Add to Dock</b>. Or open this page in Chrome or Edge to install it from here.</>,
+    manual: <>Open this page in <b className="text-fg">Chrome</b> or <b className="text-fg">Edge</b>, then use the menu <b className="text-fg">⋮ → Install app</b> (on a computer, also the install icon in the address bar). If it's already installed, open it from the home screen or desktop.</>,
+  }
+  return (
+    <Card>
+      <CardHeader title="Install app" sub="Put Exchange Ledger on this phone's home screen or this computer's desktop. It opens in its own window like an app, with the same books and updates as the website." />
+      {state === 'installed' ? (
+        <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-pos" /> The app is installed on this device.</p>
+      ) : state === 'ready' ? (
+        <Button variant="primary" onClick={() => void installApp()}><Download /> Install app</Button>
+      ) : (
+        <p className="text-sm text-muted">{steps[state]}</p>
+      )}
     </Card>
   )
 }
