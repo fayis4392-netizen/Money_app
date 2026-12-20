@@ -34,14 +34,14 @@ export function setUpInstall() {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
 
-export type InstallState = 'installed' | 'ready' | 'ios' | 'safari-mac' | 'manual'
+export type InstallState = 'installed' | 'ready' | 'ios' | 'ios-chrome' | 'ios-other' | 'safari-mac' | 'manual'
 
 function current(): InstallState {
   if (installedNow || isStandalone()) return 'installed'
   if (deferred) return 'ready'
   const ua = navigator.userAgent
   const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
-  if (iOS) return 'ios'
+  if (iOS) return /CriOS|EdgiOS/.test(ua) ? 'ios-chrome' : /FxiOS|OPiOS/.test(ua) ? 'ios-other' : 'ios'
   if (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua)) return 'safari-mac'
   return 'manual'
 }

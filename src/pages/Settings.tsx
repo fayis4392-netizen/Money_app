@@ -170,7 +170,9 @@ function LedgerWordingCard() {
 function InstallCard() {
   const state = useInstallState()
   const steps = {
-    ios: <>On iPhone or iPad, in <b className="text-fg">Safari</b>: tap the Share button <b className="text-fg">⬆</b>, then <b className="text-fg">Add to Home Screen</b>, then <b className="text-fg">Add</b>.</>,
+    ios: <>On iPhone or iPad, in Safari: tap the Share button <b className="text-fg">(square with an arrow ↑)</b> at the bottom, then <b className="text-fg">Add to Home Screen</b>, then <b className="text-fg">Add</b>.</>,
+    'ios-chrome': <>On iPhone or iPad, in Chrome: tap the Share button <b className="text-fg">(square with an arrow ↑)</b> in the address bar at the top, then <b className="text-fg">Add to Home Screen</b>, then <b className="text-fg">Add</b>. (iPhones don't allow an install button here; this is Apple's way.)</>,
+    'ios-other': <>On iPhone or iPad: tap the browser's Share button <b className="text-fg">(square with an arrow ↑)</b>, then <b className="text-fg">Add to Home Screen</b>. If you don't see it, open this page in Safari or Chrome.</>,
     'safari-mac': <>In Safari on Mac: menu <b className="text-fg">File → Add to Dock</b>. Or open this page in Chrome or Edge to install it from here.</>,
     manual: <>Open this page in <b className="text-fg">Chrome</b> or <b className="text-fg">Edge</b>, then use the menu <b className="text-fg">⋮ → Install app</b> (on a computer, also the install icon in the address bar). If it's already installed, open it from the home screen or desktop.</>,
   }
