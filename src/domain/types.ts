@@ -246,7 +246,7 @@ export const TRANSFER_HELP: Record<TransferKind, string> = {
   exchange: 'The Dubai collector changes SAR into AED.',
   settle: 'The Dubai collector hands AED to the Dubai agent, who keeps it for you.',
   payout: "The Dubai agent pays ₹ to a distributor; it comes off your AED at the agent's rate.",
-  move: 'Money given to, or received from, a person outside the chain. Their ledger shows what they owe you (Dr) or you owe them (Cr).',
+  move: 'Money given to or received from someone outside the chain.',
 }
 
 export interface Transfer {

@@ -62,7 +62,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         ) : phase === 'failed' ? (
           <Card>
             <p className="text-sm text-neg">Couldn't load the books: {problem}</p>
-            <p className="mt-2 text-sm text-muted">Check the internet connection. If this keeps happening, the database setup script may not have been run yet.</p>
+            <p className="mt-2 text-sm text-muted">Check the internet connection.</p>
             <div className="mt-4 flex gap-2">
               <Button variant="primary" onClick={() => location.reload()}>Try again</Button>
               <Button onClick={() => supabase!.auth.signOut()}>Sign out</Button>
@@ -111,7 +111,7 @@ function FirstTime({ email, onDone }: { email?: string; onDone: () => void }) {
   return (
     <Card>
       <h1 className="font-bold">Start the shared books</h1>
-      <p className="mt-2 text-sm text-muted">Signed in as {email}. The online books are empty. Everyone who signs in will see and work on the same books.</p>
+      <p className="mt-2 text-sm text-muted">Signed in as {email}. The online books are empty.</p>
       <div className="mt-4 grid gap-2">
         {has && (
           <Button variant="primary" onClick={() => { seedCloud(local); onDone() }}>

@@ -91,7 +91,7 @@ export function TransferForm({ kind, edit, preset, fixed, onDone }: { kind: Tran
         if (edit ? attempt(() => editTransfer(edit.id, input, f.reason), 'Entry updated · change logged') : attempt(() => addTransfer(input), (direct ? 'Direct payment to distributor' : TRANSFER_LABEL[kind]) + ' recorded')) onDone()
       }}
     >
-      {!fixed && <p className="col-span-2 text-sm text-muted">{direct ? 'The Dubai collector pays ₹ to a distributor himself, without the Dubai agent. It comes off the AED he holds, so exchange SAR to AED first.' : TRANSFER_HELP[kind]}</p>}
+      {!fixed && <p className="col-span-2 text-sm text-muted">{direct ? 'The Dubai collector pays ₹ to a distributor directly, from the AED he holds.' : TRANSFER_HELP[kind]}</p>}
       <Field label="Date"><Input type="date" value={f.date} onChange={set('date')} required /></Field>
       {!fixed && <Field label={direct ? 'Dubai collector' : FROM[kind][1]}>
         <Select value={f.fromId} onChange={(e) => setF({ ...f, fromId: e.target.value, amount: edit ? f.amount : suggest(e.target.value, f.toId) })} required>

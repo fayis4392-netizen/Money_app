@@ -70,7 +70,7 @@ export function BooksCheck() {
                 : `SAR and AED still held are valued at today's rate (₹${rate(Math.round(b.rates.sar * 100) / 100)} per SAR). The difference is what you'd gain or lose if it were all exchanged today.`}
             </p>
           </div>
-          <p className="text-xs text-muted">This checks the entries against each other. To catch cash that went missing, count what each person really holds and compare it with <b className="text-fg">Transfers → Who's holding what</b>.</p>
+          <p className="text-xs text-muted">Checks entries against each other. For missing cash, compare with <b className="text-fg">Transfers → Who's holding what</b>.</p>
         </div>
       </div>
     </Card>

@@ -72,7 +72,7 @@ function AdjustmentForm({ party: p, edit, onDone }: { party: Party; edit?: Capit
       <Field label="Reason" className="col-span-2"><Input value={f.note} onChange={set('note')} required placeholder="e.g. settled outside the app" /></Field>
       {edit && <Field label="Reason for change" className="col-span-2"><Input value={f.reason} onChange={set('reason')} required placeholder="Kept in the edit history" /></Field>}
       {f.side && amt > 0 && <p className="col-span-2 text-sm tabular-nums">Balance after: <b className={tone(after)}>{f.currency} {drcr(after)}</b></p>}
-      <p className="col-span-2 text-xs text-muted">A dated line on this ledger; earlier entries and statements don't change. The other side goes to the Owner's account as a balance adjustment, so profit stays the same.</p>
+      <p className="col-span-2 text-xs text-muted">Adds a dated line. Profit doesn't change.</p>
     </form>
   )
 }

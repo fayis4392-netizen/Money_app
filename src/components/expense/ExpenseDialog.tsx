@@ -90,7 +90,7 @@ export function ExpenseForm({ edit, paidById, category, fixed, onDone }: { edit?
       {f.category === DISTRIBUTOR_CHARGE && !edit && <ChargeHint date={f.date} distributorId={f.paidById} onUse={(amount, note) => setF({ ...f, amount: String(amount), currency: 'INR', note: f.note || note })} />}
       <Field label="Note" className="col-span-2"><Input value={f.note} onChange={set('note')} placeholder={f.category === DISTRIBUTOR_CHARGE ? 'optional, e.g. 6 deals' : 'optional, e.g. taxi to Dubai collector'} /></Field>
       {edit && <Field label="Reason for change" className="col-span-2"><Input value={f.reason} onChange={set('reason')} required placeholder="Kept in the edit history" /></Field>}
-      <p className="col-span-2 text-xs text-muted">{f.category === DISTRIBUTOR_CHARGE ? "The distributor keeps this out of the ₹ they hold for you. It counts as delivery charges in profit." : 'This comes out of what the payer holds for you. If they paid from their own pocket, their ledger will show you owe it back.'}</p>
+      <p className="col-span-2 text-xs text-muted">{f.category === DISTRIBUTOR_CHARGE ? "Taken from the ₹ the distributor holds. Counts as a delivery charge." : 'Taken from what the payer holds for you.'}</p>
     </form>
   )
 }

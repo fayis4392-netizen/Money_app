@@ -57,7 +57,7 @@ export function MarketRatesCard() {
             </span>
             <h3 className="font-bold">Market rates</h3>
           </div>
-          <p className="mt-0.5 text-xs text-muted">For watching only, not used in any calculation{updated ? ` · latest ${day(updated)}` : ''} · updated daily</p>
+          <p className="mt-0.5 text-xs text-muted">For reference only{updated ? ` · ${day(updated)}` : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-lg bg-surface-2 p-0.5 text-sm" role="group" aria-label="Range">
@@ -106,7 +106,7 @@ export function MarketRatesCard() {
       {yours && <p className="text-xs text-muted">{yours}</p>}
       <div className="mt-2">
         {state === 'error' && !rows.length ? (
-          <p className="py-10 text-center text-sm text-muted">Couldn't load market rates. Check the internet connection and press refresh.</p>
+          <p className="py-10 text-center text-sm text-muted">Couldn't load market rates. Try refresh.</p>
         ) : state === 'loading' && !rows.length ? (
           <p className="py-10 text-center text-sm text-muted">Loading the last {days} days…</p>
         ) : (

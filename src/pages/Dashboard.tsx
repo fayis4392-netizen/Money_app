@@ -77,7 +77,7 @@ export default function Dashboard() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Profit is in SAR, after delivery charges, at ₹{k.rate ? rate(Math.round(k.rate * 1e4) / 1e4) : '—'} per SAR achieved through Dubai. Other expenses are on <Link className="text-accent" to="/profit-loss">Profit &amp; Loss</Link>.</p>
+        <p className="text-sm text-muted">Profit in SAR after delivery charges, at ₹{k.rate ? rate(Math.round(k.rate * 1e4) / 1e4) : '—'} per SAR · <Link className="text-accent" to="/profit-loss">Profit &amp; Loss</Link></p>
         <Select className="w-auto" value={span} onChange={(e) => pick(e.target.value as Span)} aria-label="Period">
           {Object.entries(SPAN_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>

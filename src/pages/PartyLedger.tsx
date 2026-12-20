@@ -238,7 +238,7 @@ export default function PartyLedger() {
         {reword && (
           <form id="reword-form" className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const t = String(new FormData(e.currentTarget).get('text')); if (attempt(() => setNarration(reword.key, t), 'Particulars updated')) setReword(null) }}>
             <Field label="Particulars"><Input name="text" defaultValue={reword.particulars} required autoFocus /></Field>
-            <p className="text-xs text-muted">Only the wording changes. Amounts, qty and rate come from the deal or receipt and stay locked; correct those at the source.</p>
+            <p className="text-xs text-muted">Only the wording changes. Edit amounts on the deal or receipt.</p>
           </form>
         )}
       </Dialog>

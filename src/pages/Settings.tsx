@@ -20,7 +20,6 @@ export default function SettingsPage() {
 
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted">Rates change through the day. Update the Dubai quote here or from the button in the top bar.</p>
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader title="Today's rates" action={<Button variant="primary" size="sm" onClick={() => setRatesOpen(true)}>Update rates</Button>} />
@@ -67,7 +66,7 @@ function SlabsCard() {
 
   return (
     <Card>
-      <CardHeader title="Premium slabs" sub="Customer rate per ₹1,000 = Dubai quote + premium. Bigger deals get a smaller premium; every deal can still be overridden." />
+      <CardHeader title="Premium slabs" sub="Customer rate = Dubai quote + premium. Can be changed on any deal." />
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -119,7 +118,7 @@ function DistributorChargeCard() {
   const r = Number(rate) || 0
   return (
     <Card>
-      <CardHeader title="Distributor charge" sub="What distributors usually charge, per ₹1,00,000 they deliver. Used to suggest the amount when you enter a distributor's charge for the day." />
+      <CardHeader title="Distributor charge" sub="Usual charge per ₹1,00,000 delivered. Suggested when you enter a charge." />
       <form
         className="grid gap-3 sm:grid-cols-[minmax(0,260px)_1fr] sm:items-end"
         onSubmit={(e) => {
@@ -132,7 +131,7 @@ function DistributorChargeCard() {
           <p className="text-sm text-muted">₹25,000 → <b className="text-fg">₹{deliveryFee(25_000, r).toLocaleString('en-IN')}</b> · ₹1 lakh → <b className="text-fg">₹{deliveryFee(100_000, r).toLocaleString('en-IN')}</b> · ₹10 lakh → <b className="text-fg">₹{deliveryFee(1_000_000, r).toLocaleString('en-IN')}</b></p>
           <Button variant="primary" type="submit">Save</Button>
         </div>
-        <p className="text-xs text-muted sm:col-span-2">A distributor with a different rate: Parties → that distributor → Edit.</p>
+        <p className="text-xs text-muted sm:col-span-2">Different rate for one distributor: Parties → Edit.</p>
       </form>
     </Card>
   )
@@ -144,7 +143,7 @@ function LedgerWordingCard() {
   const [f, setF] = useState({ saleNarration: s.saleNarration, receiptNarration: s.receiptNarration })
   return (
     <Card>
-      <CardHeader title="Ledger wording" sub="The particulars printed on customer ledgers and PDF statements. Changing them updates existing lines too, except any you reworded one by one." />
+      <CardHeader title="Ledger wording" sub="Printed on ledgers and PDF statements." />
       <form
         className="grid gap-4 sm:grid-cols-2"
         onSubmit={(e) => {
@@ -170,19 +169,19 @@ function LedgerWordingCard() {
 function InstallCard() {
   const state = useInstallState()
   const steps = {
-    ios: <>On iPhone or iPad, in Safari: tap the Share button <b className="text-fg">(square with an arrow ↑)</b> at the bottom, then <b className="text-fg">Add to Home Screen</b>, then <b className="text-fg">Add</b>.</>,
-    'ios-chrome': <>On iPhone or iPad, in Chrome: tap the Share button <b className="text-fg">(square with an arrow ↑)</b> in the address bar at the top, then <b className="text-fg">Add to Home Screen</b>, then <b className="text-fg">Add</b>. (iPhones don't allow an install button here; this is Apple's way.)</>,
-    'ios-other': <>On iPhone or iPad: tap the browser's Share button <b className="text-fg">(square with an arrow ↑)</b>, then <b className="text-fg">Add to Home Screen</b>. If you don't see it, open this page in Safari or Chrome.</>,
-    'safari-mac': <>In Safari on Mac: menu <b className="text-fg">File → Add to Dock</b>. Or open this page in Chrome or Edge to install it from here.</>,
-    manual: <>Open this page in <b className="text-fg">Chrome</b> or <b className="text-fg">Edge</b>, then use the menu <b className="text-fg">⋮ → Install app</b> (on a computer, also the install icon in the address bar). If Chrome shows <b className="text-fg">Open in app</b> in the address bar, it's already installed.</>,
+    ios: <>In Safari: <b className="text-fg">Share ↑ → Add to Home Screen</b>.</>,
+    'ios-chrome': <>Tap <b className="text-fg">Share ↑</b> in the address bar → <b className="text-fg">Add to Home Screen</b>.</>,
+    'ios-other': <>Tap <b className="text-fg">Share ↑ → Add to Home Screen</b>, or open in Safari.</>,
+    'safari-mac': <>In Safari: <b className="text-fg">File → Add to Dock</b>.</>,
+    manual: <>In Chrome or Edge: menu <b className="text-fg">⋮ → Install app</b>. Seeing <b className="text-fg">Open in app</b> in the address bar? It's already installed.</>,
   }
   return (
     <Card>
-      <CardHeader title="Install app" sub="Put Exchange Ledger on this phone's home screen or this computer's desktop. It opens in its own window like an app, with the same books and updates as the website." />
+      <CardHeader title="Install app" sub="Open the ledger from your home screen or desktop, like an app." />
       {state === 'installed' ? (
         <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-pos" /> The app is installed on this device.</p>
       ) : state === 'installed-here' ? (
-        <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-pos" /><span>Already installed on this device. Open <b>Exchange Ledger</b> from the home screen, desktop or dock, or click <b>Open in app</b> in the browser's address bar.</span></p>
+        <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-pos" /><span>Installed on this device.</span></p>
       ) : state === 'ready' ? (
         <Button variant="primary" onClick={() => void installApp()}><Download /> Install app</Button>
       ) : (
@@ -267,7 +266,7 @@ export function DataCard() {
       </div>
       <p className="mt-2 text-xs text-muted">
         {lastDrive ? <>Last Google Drive backup: <b className="text-fg">{fdt(lastDrive.at)}</b>{lastDrive.by ? ` by ${lastDrive.by}` : ''}{lastDrive.folderUrl && <> · <a className="text-accent underline" href={lastDrive.folderUrl} target="_blank" rel="noreferrer">open folder</a></>}. </> : 'No Google Drive backup yet. '}
-        Backups go to the folder "Exchange Ledger Backups" in the Google account you choose; the app can't see anything else in that Drive.{online ? ' Supabase also keeps a restore point every hour while people work, for six months.' : ''}
+        Saved to "Exchange Ledger Backups" in your Drive.{online ? ' Restore points are kept hourly for 6 months.' : ''}
       </p>
       {points && (
         <div className="mt-3 max-h-64 overflow-y-auto rounded-xl border border-border">
@@ -281,7 +280,7 @@ export function DataCard() {
               ))}
             </ul>
           ) : (
-            <p className="px-3 py-2 text-sm text-muted">No restore points yet. The first one is kept with the next save.</p>
+            <p className="px-3 py-2 text-sm text-muted">No restore points yet.</p>
           )}
         </div>
       )}

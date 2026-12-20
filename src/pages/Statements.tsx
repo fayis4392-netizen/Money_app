@@ -111,7 +111,7 @@ export default function Statements() {
   const many = (n: number) => `${n} customer${n === 1 ? '' : 's'}`
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted">Tick the customers you want, then download a balance summary or their full ledgers to send them. Leave the dates empty for balances as on today.</p>
+      <p className="text-sm text-muted">Tick customers, then download. No dates = as of today.</p>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="From" className="flex-1 sm:max-w-44"><Input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
         <Field label="To" className="flex-1 sm:max-w-44"><Input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>

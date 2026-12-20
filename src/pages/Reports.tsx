@@ -87,7 +87,7 @@ export default function Reports() {
           </div>
         )
       })()}
-      <p className="text-sm text-muted">Gross profit is what customers paid minus what Dubai charged. The table's Net profit is after delivery charges (other expenses aren't per customer, so they're only in the cards above). Profits use the ₹ per SAR actually got through Dubai{rateNow ? <> (<b className="text-fg">₹{rateNow.toFixed(4)}</b>)</> : ''}. Cancelled deals are left out.</p>
+      <p className="text-sm text-muted">Net profit is after delivery charges{rateNow ? <>, at <b className="text-fg">₹{rateNow.toFixed(4)}</b> per SAR</> : ''}.</p>
       <Card className="p-0 md:p-0">
         {rows.length ? (
           <>

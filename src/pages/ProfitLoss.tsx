@@ -126,7 +126,7 @@ export default function ProfitLoss() {
       <Card className="p-0 md:p-0">
         <div className="px-4 pt-4 md:px-5">
           <h3 className="font-bold">Profit &amp; Loss · {period}</h3>
-          <p className="text-xs text-muted">{basis.replace('Rs ', '₹')}{cur === 'SAR' ? `; ₹ costs shown in SAR at ₹${per.toFixed(4)} per SAR` : ''}. Cancelled deals are left out; expenses are counted on the date paid.</p>
+          <p className="text-xs text-muted">{basis.replace('Rs ', '₹')}{cur === 'SAR' ? `; ₹ costs shown in SAR at ₹${per.toFixed(4)} per SAR` : ''}. Expenses by date paid.</p>
         </div>
         {view === 'statement' ? (
           <table className="mt-3 w-full text-sm tabular-nums">

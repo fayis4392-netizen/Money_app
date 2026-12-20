@@ -157,7 +157,7 @@ export function MoveForm({ fromId, toId, edit, onDone }: { fromId: string; toId:
       {short && <p className="col-span-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-neg">{from?.name} holds only {f.currency} {f3(Math.max(0, held))}.</p>}
       <Field label="Note" className="col-span-2"><Input value={f.note} onChange={set('note')} placeholder="optional, e.g. what it was for" /></Field>
       {edit && <Field label="Reason for change" className="col-span-2"><Input value={f.reason} onChange={set('reason')} required placeholder="Kept in the edit history" /></Field>}
-      <p className="col-span-2 text-xs text-muted">The outside party's ledger shows what they owe you (Dr) or what you owe them (Cr). Profit doesn't change: the money only moves.</p>
+      <p className="col-span-2 text-xs text-muted">Dr = they owe you · Cr = you owe them. Profit doesn't change.</p>
     </form>
   )
 }

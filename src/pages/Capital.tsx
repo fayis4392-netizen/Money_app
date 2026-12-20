@@ -45,7 +45,7 @@ export default function Capital() {
 
       <Card className="p-0 md:p-0">
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 md:px-5">
-          <CardHeader title="Owner's ledger" sub="In ₹, at the rates achieved through Dubai. Cr = the business owes the owner." />
+          <CardHeader title="Owner's ledger" sub="In ₹ · Cr = the business owes the owner" />
           <Button size="sm" onClick={() => exportLedgerPdf(`Owner's account  ·  as on ${dmy(today)}`, o.statement, `owner_account_${today}`).catch((e) => toast.error('PDF failed: ' + (e as Error).message))}><FileDown /> PDF</Button>
         </div>
         {rows.length ? (

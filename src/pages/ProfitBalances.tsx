@@ -149,7 +149,7 @@ export default function ProfitBalances() {
                 <tr className="border-t border-border text-base"><td className="px-4 py-3" colSpan={2}>{summary!.profit >= 0 ? 'Profit' : 'Loss'}</td><td className={cn('px-4 py-3 text-right', summary!.profit >= 0 ? 'text-pos' : 'text-neg')}>{money(Math.abs(summary!.profit), 'SAR')}</td></tr>
               </tfoot>
             </table>
-            <p className="px-4 py-3 text-xs text-muted md:px-5">Owed to you or held for you is under Credit; what you owe, capital and old-book balances under Debit. Profit = Credit − Debit.{p.taken > 0.005 && <> Profit already taken out: {money(p.taken, 'SAR')}, so profit earned in all is {money(p.profit, 'SAR')}.</>}</p>
+            <p className="px-4 py-3 text-xs text-muted md:px-5">Profit = Credit − Debit.{p.taken > 0.005 && <> Plus {money(p.taken, 'SAR')} taken out = {money(p.profit, 'SAR')} earned.</>}</p>
           </Card>
 
           <Card className="p-0 md:p-0">

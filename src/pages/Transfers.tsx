@@ -44,7 +44,6 @@ export default function Transfers() {
 
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted">Record each step as it happens, in any order and any amount. Ledgers and balances update from these entries.</p>
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <button onClick={() => setReceiptOpen(true)} className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3 text-left shadow-sm hover:border-accent hover:bg-accent-soft [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-accent">

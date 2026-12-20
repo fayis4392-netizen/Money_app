@@ -56,7 +56,7 @@ export default function Balances() {
       <BooksCheck />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-0 md:p-0"><div className="px-4 pt-4 md:px-5"><CardHeader title="Debtors · owe you or hold your money" sub="Customers who haven't paid; collectors and agents holding cash for you" /></div>{list(debtors)}</Card>
-        <Card className="p-0 md:p-0"><div className="px-4 pt-4 md:px-5"><CardHeader title="Creditors · you owe them" sub="E.g. a distributor who paid recipients before the Dubai agent paid them" /></div>{list(creditors)}</Card>
+        <Card className="p-0 md:p-0"><div className="px-4 pt-4 md:px-5"><CardHeader title="Creditors · you owe them" sub="E.g. a distributor paid before the Dubai agent" /></div>{list(creditors)}</Card>
       </div>
     </div>
   )
