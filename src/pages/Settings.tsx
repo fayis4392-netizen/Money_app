@@ -174,13 +174,15 @@ function InstallCard() {
     'ios-chrome': <>On iPhone or iPad, in Chrome: tap the Share button <b className="text-fg">(square with an arrow ↑)</b> in the address bar at the top, then <b className="text-fg">Add to Home Screen</b>, then <b className="text-fg">Add</b>. (iPhones don't allow an install button here; this is Apple's way.)</>,
     'ios-other': <>On iPhone or iPad: tap the browser's Share button <b className="text-fg">(square with an arrow ↑)</b>, then <b className="text-fg">Add to Home Screen</b>. If you don't see it, open this page in Safari or Chrome.</>,
     'safari-mac': <>In Safari on Mac: menu <b className="text-fg">File → Add to Dock</b>. Or open this page in Chrome or Edge to install it from here.</>,
-    manual: <>Open this page in <b className="text-fg">Chrome</b> or <b className="text-fg">Edge</b>, then use the menu <b className="text-fg">⋮ → Install app</b> (on a computer, also the install icon in the address bar). If it's already installed, open it from the home screen or desktop.</>,
+    manual: <>Open this page in <b className="text-fg">Chrome</b> or <b className="text-fg">Edge</b>, then use the menu <b className="text-fg">⋮ → Install app</b> (on a computer, also the install icon in the address bar). If Chrome shows <b className="text-fg">Open in app</b> in the address bar, it's already installed.</>,
   }
   return (
     <Card>
       <CardHeader title="Install app" sub="Put Exchange Ledger on this phone's home screen or this computer's desktop. It opens in its own window like an app, with the same books and updates as the website." />
       {state === 'installed' ? (
         <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-pos" /> The app is installed on this device.</p>
+      ) : state === 'installed-here' ? (
+        <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-pos" /><span>Already installed on this device. Open <b>Exchange Ledger</b> from the home screen, desktop or dock, or click <b>Open in app</b> in the browser's address bar.</span></p>
       ) : state === 'ready' ? (
         <Button variant="primary" onClick={() => void installApp()}><Download /> Install app</Button>
       ) : (

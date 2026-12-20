@@ -12,7 +12,11 @@ interface InstallPromptEvent extends Event {
 }
 
 let deferred: InstallPromptEvent | null = null
+const KEY = 'exchange-ledger:installed'
 let installedNow = false
+/** Installed on this device, seen from the normal browser tab (Chrome doesn't offer to install it again). */
+let installedHere = (() => { try { return localStorage.getItem(KEY) === '1' } catch { return false } })()
+const remember = (v: boolean) => { installedHere = v; try { v ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY) } catch { /* private mode */ } }
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((f) => f())
 
@@ -23,22 +27,29 @@ export function setUpInstall() {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault() // we show our own button in Settings
     deferred = e as InstallPromptEvent
+    remember(false) // offered again: it was uninstalled
     changed()
   })
   window.addEventListener('appinstalled', () => {
     deferred = null
     installedNow = true
+    remember(true)
     changed()
   })
+  if (isStandalone()) remember(true)
+  // Chrome (Android, Windows, Mac) can tell us the app is installed, even from a normal tab
+  const nav = navigator as { getInstalledRelatedApps?: () => Promise<unknown[]> }
+  nav.getInstalledRelatedApps?.().then((apps) => { if (apps.length) { remember(true); changed() } }, () => {})
   if (import.meta.env.PROD && 'serviceWorker' in navigator)
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
 
-export type InstallState = 'installed' | 'ready' | 'ios' | 'ios-chrome' | 'ios-other' | 'safari-mac' | 'manual'
+export type InstallState = 'installed' | 'installed-here' | 'ready' | 'ios' | 'ios-chrome' | 'ios-other' | 'safari-mac' | 'manual'
 
 function current(): InstallState {
   if (installedNow || isStandalone()) return 'installed'
   if (deferred) return 'ready'
+  if (installedHere) return 'installed-here'
   const ua = navigator.userAgent
   const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
   if (iOS) return /CriOS|EdgiOS/.test(ua) ? 'ios-chrome' : /FxiOS|OPiOS/.test(ua) ? 'ios-other' : 'ios'
@@ -61,7 +72,7 @@ export async function installApp() {
   await e.prompt()
   const { outcome } = await e.userChoice
   deferred = null
-  if (outcome === 'accepted') installedNow = true
+  if (outcome === 'accepted') { installedNow = true; remember(true) }
   changed()
   return outcome === 'accepted'
 }
