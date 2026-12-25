@@ -43,3 +43,6 @@ export const yesterdayStr = () => {
   d.setDate(d.getDate() - 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+
+/** For sorting parties A to Z in lists. */
+export const byName = (a: { name: string }, b: { name: string }) => a.name.trim().localeCompare(b.name.trim())

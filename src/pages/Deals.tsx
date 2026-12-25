@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '@/data/store'
 import { dealProfitSar } from '@/domain/derive'
-import { dmy, money, rate } from '@/domain/format'
+import { byName, dmy, money, rate } from '@/domain/format'
 import { DEAL_STATUS_LABEL, type Deal, type DealStatus } from '@/domain/types'
 import { attempt, cn } from '@/lib/utils'
 import { markAllPaid } from '@/data/actions'
@@ -37,7 +37,7 @@ export default function Deals() {
         <Field label="Customer" className="min-w-36 flex-1">
           <Select value={f.customer} onChange={(e) => setF({ ...f, customer: e.target.value })}>
             <option value="">All</option>
-            {data.parties.filter((p) => p.type === 'saudi_customer').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {data.parties.filter((p) => p.type === 'saudi_customer').sort(byName).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         </Field>
         <Button variant="primary" onClick={() => newDeal()}><Plus /> New deal</Button>

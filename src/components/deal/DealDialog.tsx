@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { addDeal, reverseAndReenter } from '@/data/actions'
 import { useData } from '@/data/store'
-import { lakh, money, rate, todayStr } from '@/domain/format'
+import { byName, lakh, money, rate, todayStr } from '@/domain/format'
 import { priceDeal, slabFor, suggestCustomerRate } from '@/domain/pricing'
 import type { Deal } from '@/domain/types'
 import { clearStickyDefaults, getStickyDefaults, saveStickyDefaults } from '@/lib/stickyDefaults'
@@ -81,7 +81,7 @@ function DealForm({ original, customerId, onDone, onAnother }: { original?: Deal
   const data = useData()
   const nav = useNavigate()
   const st = data.settings
-  const customers = data.parties.filter((p) => p.type === 'saudi_customer' && p.active)
+  const customers = data.parties.filter((p) => p.type === 'saudi_customer' && p.active).sort(byName)
   const sticky = !original ? getStickyDefaults() : {}
   const validCustomer = (id?: string) => (id && customers.some((c) => c.id === id) ? id : '')
   const validRegion = (id?: string) => (id && data.regions.some((r) => r.id === id) ? id : '')
@@ -114,7 +114,7 @@ function DealForm({ original, customerId, onDone, onAnother }: { original?: Deal
   const slab = inr > 0 ? slabFor(inr, st.slabs) : undefined
   const suggested = inr > 0 && q > 0 ? suggestCustomerRate(inr, q, st.slabs) : NaN
   const custRate = auto && suggested > 0 ? suggested : Number(f.customerRate)
-  const dists = data.parties.filter((p) => p.type === 'distributor' && p.active && p.regionId === f.regionId)
+  const dists = data.parties.filter((p) => p.type === 'distributor' && p.active && p.regionId === f.regionId).sort(byName)
 
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const setRegion = (regionId: string) => {
