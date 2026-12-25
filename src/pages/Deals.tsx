@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '@/data/store'
 import { dealProfitSar } from '@/domain/derive'
@@ -14,7 +14,8 @@ export default function Deals() {
   const data = useData()
   const { newDeal } = useDealDialog()
   const [f, setF] = useState({ q: '', status: '', customer: '' })
-  const name = (id?: string) => data.parties.find((p) => p.id === id)?.name ?? '—'
+  const names = useMemo(() => new Map(data.parties.map((p) => [p.id, p.name])), [data.parties])
+  const name = (id?: string) => names.get(id ?? '') ?? '—'
   const q = f.q.trim().toLowerCase()
   const list = [...data.deals]
     .filter((d) => (!f.status || d.status === f.status) && (!f.customer || d.customerId === f.customer))
@@ -52,9 +53,15 @@ export default function Deals() {
   )
 }
 
+/** Rows drawn at a time: hundreds at once make the page slow to open and scroll. */
+const PAGE = 100
+
 export function DealTable({ deals }: { deals: Deal[] }) {
   const data = useData()
-  const name = (id?: string) => data.parties.find((p) => p.id === id)?.name ?? '—'
+  const [limit, setLimit] = useState(PAGE)
+  const shown = deals.slice(0, limit)
+  const names = useMemo(() => new Map(data.parties.map((p) => [p.id, p.name])), [data.parties])
+  const name = (id?: string) => names.get(id ?? '') ?? '—'
   const live = deals.filter((d) => d.status !== 'cancelled')
   const profit = (d: Deal) => dealProfitSar(d, 0)
   return (
@@ -65,7 +72,7 @@ export function DealTable({ deals }: { deals: Deal[] }) {
             <tr>{['Deal', 'Customer', 'Recipient', '₹ to deliver', 'Rate /₹1000', 'SAR to collect', 'Profit', 'Distributor', 'Status'].map((h, i) => <th key={h} className={cn('px-3 py-2 font-semibold whitespace-nowrap', i >= 3 && i <= 6 ? 'text-right' : 'text-left')}>{h}</th>)}</tr>
           </thead>
           <tbody>
-            {deals.map((d) => (
+            {shown.map((d) => (
               <tr key={d.id} className={cn('border-b border-border', d.status === 'cancelled' && 'opacity-55')}>
                 <td className="px-3 py-2"><Link className="font-semibold text-accent" to={'/deals/' + d.id}>{d.dealNo}</Link><div className="text-xs text-muted">{dmy(d.dealDate)}</div></td>
                 <td className="px-3 py-2">{name(d.customerId)}</td>
@@ -85,7 +92,7 @@ export function DealTable({ deals }: { deals: Deal[] }) {
         </table>
       </div>
       <ul className="divide-y divide-border md:hidden">
-        {deals.map((d) => (
+        {shown.map((d) => (
           <li key={d.id} className={cn(d.status === 'cancelled' && 'opacity-55')}>
             <Link to={'/deals/' + d.id} className="grid gap-2 px-4 py-3 text-sm tabular-nums">
               <div className="flex items-center justify-between gap-2"><span><b className="text-accent">{d.dealNo}</b> <span className="text-xs text-muted">{dmy(d.dealDate)}</span></span><StatusBadge status={d.status as DealStatus} label={DEAL_STATUS_LABEL[d.status]} /></div>
@@ -99,6 +106,12 @@ export function DealTable({ deals }: { deals: Deal[] }) {
           </li>
         ))}
       </ul>
+      {deals.length > limit && (
+        <div className="flex items-center justify-center gap-3 border-t border-border px-4 py-3 text-sm text-muted">
+          <span>{limit} of {deals.length}</span>
+          <Button size="sm" onClick={() => setLimit(limit + PAGE)}>Show more</Button>
+        </div>
+      )}
     </>
   )
 }

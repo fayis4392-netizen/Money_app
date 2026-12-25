@@ -25,9 +25,27 @@ export interface PartyLine extends LedgerLine {
  * Every ledger line, derived from deals, receipts and opening balances.
  * Balances are always computed from these lines, never typed in.
  */
-export function deriveLines(d: AppData): PartyLine[] {
+export function deriveLines(d: AppData): readonly PartyLine[] {
+  return cached(linesOf, d, buildLines)
+}
+
+/*
+ * The books are never changed in place (every change makes a new AppData), so what is worked out
+ * from them is kept until the next change. Treat the results as read-only.
+ */
+const linesOf = new WeakMap<AppData, PartyLine[]>()
+const accountsOf = new WeakMap<AppData, Map<string, PartyLine[]>>()
+const balancesOf = new WeakMap<AppData, Balances>()
+function cached<T>(store: WeakMap<AppData, T>, d: AppData, build: (d: AppData) => T): T {
+  let v = store.get(d)
+  if (v === undefined) store.set(d, (v = build(d)))
+  return v
+}
+
+function buildLines(d: AppData): PartyLine[] {
   const L: PartyLine[] = []
-  const name = (id?: string) => d.parties.find((p) => p.id === id)?.name ?? '—'
+  const names = new Map(d.parties.map((p) => [p.id, p.name]))
+  const name = (id?: string) => names.get(id ?? '') ?? '—'
   const add = (l: Omit<PartyLine, 'key'>) => {
     if (l.partyId && Math.abs(l.amount) > 0.0001) L.push({ ...l, amount: round3(l.amount), key: '' })
   }
@@ -156,14 +174,29 @@ export function deriveLines(d: AppData): PartyLine[] {
   return L
 }
 
+/** Every line, grouped by party and currency. */
+function buildAccounts(d: AppData) {
+  const m = new Map<string, PartyLine[]>()
+  for (const l of deriveLines(d)) {
+    const k = l.partyId + ':' + l.currency, a = m.get(k)
+    if (a) a.push(l)
+    else m.set(k, [l])
+  }
+  return m
+}
+
 export function partyStatement(d: AppData, partyId: string, currency: Currency, from?: string, to?: string) {
-  const lines = deriveLines(d).filter((l) => l.partyId === partyId && l.currency === currency)
+  const lines = cached(accountsOf, d, buildAccounts).get(partyId + ':' + currency) ?? []
   return buildStatement(lines, from, to) as { rows: (PartyLine & { balance: number; carriedForward?: boolean })[]; totals: ReturnType<typeof buildStatement>['totals'] }
 }
 
 export type Balances = Record<string, Record<Currency, number>>
 
 export function balances(d: AppData): Balances {
+  return cached(balancesOf, d, buildBalances)
+}
+
+function buildBalances(d: AppData): Balances {
   const m: Balances = {}
   for (const l of deriveLines(d)) {
     m[l.partyId] ??= { SAR: 0, AED: 0, INR: 0 }

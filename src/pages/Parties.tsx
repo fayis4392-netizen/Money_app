@@ -1,5 +1,5 @@
 import { Banknote, Plus, Search, Upload } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useData } from '@/data/store'
 import { balances, deriveLines } from '@/domain/derive'
@@ -23,6 +23,8 @@ const TAB_LABEL: Record<PartyType, string> = {
   outside: 'Outside Parties',
 }
 
+const CURRENCIES: Currency[] = ['SAR', 'AED', 'INR']
+
 export default function Parties() {
   const data = useData()
   const [params, setParams] = useSearchParams()
@@ -42,12 +44,13 @@ export default function Parties() {
     return map
   }, [data])
   const [q, setQ] = useState('')
-  const all = data.parties.filter((p) => p.type === tab).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+  const edit = useCallback((party: Party) => setDialog({ party }), [])
+  const all = useMemo(() => data.parties.filter((p) => p.type === tab).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)), [data, tab])
+  const search = useDeferredValue(q) // typing stays quick; the list follows
   // search (Saudi customers only): by name, or by phone digits in any format
-  const needle = tab === 'saudi_customer' ? q.trim().toLowerCase() : ''
+  const needle = tab === 'saudi_customer' ? search.trim().toLowerCase() : ''
   const digits = needle.replace(/\D/g, '')
   const list = needle ? all.filter((p) => p.name.toLowerCase().includes(needle) || (digits.length >= 3 && (p.phone ?? '').replace(/\D/g, '').includes(digits))) : all
-  const cur = OPENING_CURRENCY[tab]
   const region = (id?: string) => data.regions.find((r) => r.id === id)?.name ?? '—'
 
   return (
@@ -78,33 +81,12 @@ export default function Parties() {
       <Card className="p-0 md:p-0">
         {list.length ? (
           <ul className="divide-y divide-border">
-            {list.map((p) => {
-              const b = bal[p.id]?.[cur] ?? 0
-              return (
-                <li key={p.id} className={cn('flex items-center gap-3 px-4 py-3', !p.active && 'opacity-60')}>
-                  <Link to={'/parties/' + p.id} className="min-w-0 flex-1">
-                    <div className="truncate font-semibold text-accent">{p.name} {!p.active && <Badge>inactive</Badge>}</div>
-                    <div className="truncate text-xs text-muted">{[p.phone, p.type === 'distributor' && region(p.regionId)].filter(Boolean).join(' · ') || '—'}</div>
-                  </Link>
-                  <div className="text-right">
-                    <div className={cn('font-semibold tabular-nums', b > 0.0005 ? 'text-pos' : b < -0.0005 ? 'text-neg' : '')}>{cur} {drcr(b)}</div>
-                    {(['SAR', 'AED', 'INR'] as const).filter((c) => c !== cur && Math.abs(bal[p.id]?.[c] ?? 0) > 0.0005).map((c) => <div key={c} className="text-xs text-muted tabular-nums">{c} {drcr(bal[p.id][c])}</div>)}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <QuickDownloadMenu
-                      party={p}
-                      size="sm"
-                      currencies={(['SAR', 'AED', 'INR'] as Currency[]).filter((c) => usedCurrencies.get(p.id)?.has(c) || c === cur)}
-                      onWhatsApp={setWhatsapp}
-                    />
-                    <Button size="sm" onClick={() => setDialog({ party: p })}>Edit</Button>
-                  </div>
-                </li>
-              )
-            })}
+            {list.map((p) => (
+              <PartyRow key={p.id} party={p} balance={bal[p.id]} currencies={usedCurrencies.get(p.id)} region={p.type === 'distributor' ? region(p.regionId) : undefined} onEdit={edit} onWhatsApp={setWhatsapp} />
+            ))}
           </ul>
         ) : (
-          <Empty>{needle ? <>No customer matches "{q.trim()}".</> : <>No {TAB_LABEL[tab].toLowerCase()} yet. Add the first one or import from PDF / CSV.</>}</Empty>
+          <Empty>{needle ? <>No customer matches "{search.trim()}".</> : <>No {TAB_LABEL[tab].toLowerCase()} yet. Add the first one or import from PDF / CSV.</>}</Empty>
         )}
       </Card>
       <PartyDialog open={!!dialog} type={tab} party={dialog?.party} onClose={() => setDialog(null)} />
@@ -114,3 +96,32 @@ export default function Parties() {
     </div>
   )
 }
+
+/** One party in the list. Drawn again only when something about that party changes. */
+const PartyRow = memo(function PartyRow({ party: p, balance, currencies, region, onEdit, onWhatsApp }: {
+  party: Party
+  balance?: Record<Currency, number>
+  currencies?: Set<Currency>
+  region?: string
+  onEdit: (p: Party) => void
+  onWhatsApp: (s: WhatsAppShare) => void
+}) {
+  const cur = OPENING_CURRENCY[p.type]
+  const b = balance?.[cur] ?? 0
+  return (
+    <li className={cn('flex items-center gap-3 px-4 py-3', !p.active && 'opacity-60')}>
+      <Link to={'/parties/' + p.id} className="min-w-0 flex-1">
+        <div className="truncate font-semibold text-accent">{p.name} {!p.active && <Badge>inactive</Badge>}</div>
+        <div className="truncate text-xs text-muted">{[p.phone, region].filter(Boolean).join(' · ') || '—'}</div>
+      </Link>
+      <div className="text-right">
+        <div className={cn('font-semibold tabular-nums', b > 0.0005 ? 'text-pos' : b < -0.0005 ? 'text-neg' : '')}>{cur} {drcr(b)}</div>
+        {balance && CURRENCIES.filter((c) => c !== cur && Math.abs(balance[c]) > 0.0005).map((c) => <div key={c} className="text-xs text-muted tabular-nums">{c} {drcr(balance[c])}</div>)}
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <QuickDownloadMenu party={p} size="sm" currencies={CURRENCIES.filter((c) => currencies?.has(c) || c === cur)} onWhatsApp={onWhatsApp} />
+        <Button size="sm" onClick={() => onEdit(p)}>Edit</Button>
+      </div>
+    </li>
+  )
+})

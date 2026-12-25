@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { WhatsAppShare } from '@/components/WhatsAppDialog'
 import { Button } from '@/components/ui'
-import { useData } from '@/data/store'
+import { getState } from '@/data/store'
 import { partyStatement } from '@/domain/derive'
 import { dmy, todayStr, yesterdayStr } from '@/domain/format'
 import { OPENING_CURRENCY, type Currency, type Party } from '@/domain/types'
@@ -22,7 +22,6 @@ interface Props {
 
 /** Dropdown button to download or share a single party's ledger for Today, Yesterday, Yesterday & Today, or All. */
 export function QuickDownloadMenu({ party: p, currencies, size = 'md', variant = 'default', onWhatsApp }: Props) {
-  const data = useData()
   const [open, setOpen] = useState(false)
   const [fmt, setFmt] = useState<Format>('pdf')
   const avail = currencies?.length ? currencies : [OPENING_CURRENCY[p.type]]
@@ -41,7 +40,7 @@ export function QuickDownloadMenu({ party: p, currencies, size = 'md', variant =
 
   const run = (from: string, to: string) => {
     setOpen(false)
-    const s = partyStatement(data, p.id, cur, from || undefined, to || undefined)
+    const s = partyStatement(getState(), p.id, cur, from || undefined, to || undefined)
     const title = `${p.name}  ·  ${cur} Ledger${from || to ? `  ·  ${dmy(from) || 'start'} to ${dmy(to) || dmy(todayStr())}` : ''}`
     const name = fileName(p.name, cur, from, to)
     const style: LedgerStyle = p.type === 'dubai_agent' && cur === 'AED' ? 'agent' : 'books'
@@ -69,11 +68,12 @@ export function QuickDownloadMenu({ party: p, currencies, size = 'md', variant =
   ]
 
   return (
-    <div ref={wrapRef} className="relative inline-block">
+    // positioned only while open: in a long list, a positioned button per row is drawn as a separate layer over the page
+    <div ref={wrapRef} className={cn('inline-block', open && 'relative')}>
       <Button size={size} variant={variant} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Download className="size-4" />
         Download
-        <ChevronDown className="size-3.5 opacity-70" />
+        <ChevronDown className="size-3.5 text-muted" />
       </Button>
       {open && (
         <div className="absolute right-0 z-30 mt-1.5 w-64 rounded-xl border border-border bg-surface p-2 shadow-lg">
